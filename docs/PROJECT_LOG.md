@@ -4,7 +4,7 @@ Complete record of the project from environment setup to the current state.
 Purpose: (1) brief a new Claude conversation in this Project, (2) personal study reference,
 (3) source material for the paper's Data, Method and Results sections.
 
-**Version 3.12 — last updated: 10 December 2026.** (Version history: Section 19.)
+**Version 3.14 — last updated: 10 December 2026.** (Version history: Section 19.)
 **Status:** preprocessing done; model built and selected (J3); Aim 1 and Aim 2 results in hand; ablation study
 complete; two professor meetings held (9 and ~20 October); next work = making the ABC (function–behavior–cognition)
 relationships clear (Section 13); Aim 3 not started.
@@ -1469,6 +1469,43 @@ Chronological record of major decisions. Dates are approximate where marked (~).
   classes mainly ordered by severity (stable / decliner / fast decliner), partial agreement with ours (ARI 0.2–0.5).
 - Consequences: `subtype_benchmark.py`, `scripts/subtype_benchmark.py`, 4 tests (120 total).
 
+### D43 — Step 2 results: subtype precision, enrollment predictors, latent class mixed model (10 Dec 2026)
+- Early identification (val, ≥ 5 visits, n = 212), recall / PPV after 1 → 4 visits: behavior-escalating 23 / 50% →
+  80 / 76% (20 → 46 flagged); stable 69 / 52% → 83 / 68%; steady decliner 40 / 43% → 45 / 63% (mostly confused with
+  stable). Accuracy 49 → 68%; balanced recall 44 → 69%.
+- Enrollment odds ratios (train, 95% CI; val): the only replicated predictor is baseline NPI-Q severity per SD:
+  behavior-escalating vs stable 3.80 (3.02–4.80; val 4.01), vs steady decliner 1.88 (1.63–2.16; val 1.77), steady vs
+  stable 2.66 (2.12–3.36; val 2.35). Train only: age and IADL (steady vs stable), dementia / MCI at entry. APOE ε4: none.
+- Latent class mixed model (PSMS, IADL, NPI-Q sev, MMSE; quadratic; random intercepts): BIC 181,283 / 175,548 /
+  172,991 for J = 2 / 3 / 4 (keeps falling). J = 3 classes ordered by speed: stable 67%, moderate 17%, fast 16% (MMSE
+  −3.6, PSMS +3.2 per year); NPI-Q rises similarly in both declining classes (+0.6, +0.8/yr). Agreement with our
+  subtypes ARI 0.12 train / 0.11 val; LCMM puts 58% of our steady decliners in its stable class and spreads our
+  behavior-escalating patients over all classes. LCMM classes are easier to identify early (balanced recall 53 → 84%
+  vs ours 44 → 69%; fast-class recall 43 → 79%, PPV 46 → 100%).
+- Decision: report all three in the paper (Results, Table "early identification: ours vs LCMM", Discussion):
+  severity classes answer "how fast", our subtypes add "in which domain" (a rising-symptom course the LCMM does not
+  isolate); limitation: our subtypes are harder to identify early. Step 2 complete.
+
+### D44 — Step 3: synthetic test of the scramble method, pre-specified (10 Dec 2026)
+- Context: the model half of the ABC map rests on the scramble test; we need to show it finds links that exist and
+  no links that do not, under realistic data (same patients, visit times, missingness, correlated domains).
+- Design (`synthetic.py`, `scripts/make_synthetic.py`): semi-synthetic data. Real patients, visit times, masks,
+  non-ABC inputs and static covariates are kept; the five outcomes and all ABC-history inputs are regenerated from
+  simulated latent severities (function A, behavior B, cognition C), started at each patient's real baseline (so the
+  domains are correlated at entry as in TARCC) and evolved over the real gaps:
+  dd_D = (0.15 + 0.08 d_D + Σ W[D←D'] d_D') dt + 0.20 dW. Scores are quantile-mapped through the real training
+  distribution (real floor effects); history inputs are noisy domain proxies; CDR boxes mix cognition and function
+  (0.7/0.3) as in reality. Two datasets: **links** (W[A←C] = 0.35, W[B←C] = 0.12 per SD per year; nothing else) and
+  **null** (no cross-domain links).
+- Procedure: exactly the real pipeline: multi-horizon model (MH config) with 3 seeds per dataset (SYNL_s1–s3,
+  SYNN_s1–s3); diagnosis-matched no-CDR scramble test at 1–3 visits, 5 repeats (`scripts/horizons.py --scramble`).
+- Rule, fixed before running (same flag as the real map): a link is detected when the % CRPS increase of its primary
+  outcome (IADL, NPI-Q severity, MMSE) exceeds 2 SD across models at ≥ 2 of 3 horizons. **Pass** = in the links data
+  C→A and C→B detected and the four absent links not detected, with C→A larger than C→B; in the null data none of
+  the six cross-domain links detected. Own-domain effects are reported as a sanity check. A failure is reported as such
+  and qualifies the model-based ABC map in the paper.
+- Consequences: `synthetic.py`, `scripts/make_synthetic.py`, `scripts/synthetic_check.py`, 2 tests (122 total).
+
 ---
 
 ## 17. Glossary (plain language)
@@ -1552,3 +1589,5 @@ Chronological record of major decisions. Dates are approximate where marked (~).
 | 3.10 | 10 Dec 2026 | Baseline results (GBM/GRU tie or beat our models except multi-year MMSE); pre-specified paper_context attempt (D40) |
 | 3.11 | 10 Dec 2026 | MHPC fails the rule (gain within seed noise; latent state bypassed); competitive-accuracy framing (D41) |
 | 3.12 | 10 Dec 2026 | Step 2 subtype benchmark implemented (D42); results pending |
+| 3.13 | 10 Dec 2026 | Step 2 results: PPV, enrollment ORs (NPI-Q only replicated), LCMM benchmark ARI 0.11 (D43) |
+| 3.14 | 10 Dec 2026 | Step 3 synthetic test of the scramble method pre-specified and implemented (D44) |
