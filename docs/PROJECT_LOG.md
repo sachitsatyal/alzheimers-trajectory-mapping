@@ -4,7 +4,7 @@ Complete record of the project from environment setup to the current state.
 Purpose: (1) brief a new Claude conversation in this Project, (2) personal study reference,
 (3) source material for the paper's Data, Method and Results sections.
 
-**Version 3.18 — last updated: 10 December 2026.** (Version history: Section 19.)
+**Version 3.19 — last updated: 10 December 2026.** (Version history: Section 19.)
 **Status:** preprocessing done; model built and selected (J3); Aim 1 and Aim 2 results in hand; ablation study
 complete; two professor meetings held (9 and ~20 October); next work = making the ABC (function–behavior–cognition)
 relationships clear (Section 13); Aim 3 not started.
@@ -1569,6 +1569,18 @@ Chronological record of major decisions. Dates are approximate where marked (~).
   reduction for that outcome, or its 90% coverage is outside 0.85–0.97. Flags are reported, not acted on.
 - Consequences: 2 tests (124 total).
 
+### D49 — Step 4 first results; language and living situation added (10 Dec 2026)
+- First run (validation; CRPS reduction vs probabilistic LOCF, 95% CI; coverage): accuracy broadly similar across
+  sex, education, age, APOE and race (only White ≥ 20 patients: Black 16, other 19 → not reportable). Main
+  difference: **IADL in Hispanic patients** at the next visit 16% [5, 27] vs non-Hispanic 38% [32, 44] (flagged;
+  intervals do not overlap); at 3 visits 29% [14, 44] vs 48% [36, 58]. MMSE gains equal (19% vs 19%; 35% vs 37%).
+  Coverage below 0.85–0.97 only in dementia at 3 visits (0.84–0.86). Other flags in small groups with wide intervals
+  (MCI/other IADL; 13–15 years of education NPI-Q; women and APOE ε4 carriers NPI-Q at 3 visits). 6 of 85 and 9 of 85
+  cells flagged.
+- Addition (after the first run, at the user's request; descriptive): primary language (English / Spanish) and living
+  situation (alone / with others) at entry, from the social one-hot inputs, plus an ethnicity × language table, to see
+  whether the Hispanic IADL gap follows language of testing or ethnicity.
+
 ---
 
 ## 17. Glossary (plain language)
@@ -1658,3 +1670,4 @@ Chronological record of major decisions. Dates are approximate where marked (~).
 | 3.16 | 10 Dec 2026 | Step 3b: full six-link rule on synthetic data pre-specified (D46) |
 | 3.17 | 10 Dec 2026 | Regression 12/12 on synthetic data; links require regression; function → cognition dropped (D47) |
 | 3.18 | 10 Dec 2026 | Step 4 subgroup accuracy pre-specified (D48) |
+| 3.19 | 10 Dec 2026 | Subgroup results: Hispanic IADL gap; language and living situation added (D49) |

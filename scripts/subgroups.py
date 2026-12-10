@@ -61,14 +61,34 @@ for prefix, h in SETS:
         print(f"  education column: {name}")
     else:
         educ = np.full(len(S), "unknown", dtype=object)
+    def onehot_group(var, labels):
+        """Level at the first visit from one-hot inputs named '<var>=<code>' (un-standardized when needed)."""
+        idx = [i for i, c in enumerate(meta["feature_columns"]) if c.upper().startswith(var.upper() + "=")]
+        if not idx:
+            return np.full(len(S), "unknown", dtype=object)
+        vals = []
+        for i in idx:
+            name = meta["feature_columns"][i]
+            m_, s_ = meta["standardizer"]["mean"].get(name), meta["standardizer"]["std"].get(name)
+            vals.append(X[:, i] * s_ + m_ if m_ is not None and s_ else X[:, i])
+        vals = np.stack(vals, 1)
+        codes = np.array([int(meta["feature_columns"][i].split("=")[1]) for i in idx])
+        seen = (M[:, idx] > 0).any(1) & (vals.max(1) > 0.5)
+        return np.where(seen, [labels.get(cd, "unknown") for cd in codes[vals.argmax(1)]], "unknown")
+
+    language = onehot_group("A1_PRIMLANG", {1: "English", 2: "Spanish"})
+    living = onehot_group("A1_LIVSIT", {1: "lives alone", 2: "lives with others", 3: "lives with others",
+                                        4: "lives with others"})
     c = cons.set_index("PATID").loc[patid]
     age = np.select([c["age"] < 70, c["age"] < 80, c["age"] >= 80], ["<70", "70-79", ">=80"], "unknown")
     apoe = np.select([c["apoe_e4_carrier"] == 1, c["apoe_e4_carrier"] == 0], ["e4 carrier", "no e4"], "unknown")
-    groups = {"sex": sex, "ethnicity": hisp, "race": race, "education": educ, "age": age, "APOE": apoe,
-              "diagnosis": dx}
+    groups = {"sex": sex, "ethnicity": hisp, "language": language, "race": race, "education": educ,
+              "living": living, "age": age, "APOE": apoe, "diagnosis": dx}
     for k, v in groups.items():
         rows[k] = np.asarray(v, dtype=object)[rows["patient"]]
         print(f"  {k}: {dict(pd.Series(v).value_counts())}")
+    print("  ethnicity x language (patients):\n" + pd.crosstab(pd.Series(hisp, name="ethnicity"),
+                                                              pd.Series(language, name="language")).to_string())
     t = subgroup_table(rows, list(groups))
     t.to_csv(path, index=False)
     label = "next visit, J3" if h == 1 else f"{h} visits ahead, MH"
@@ -78,7 +98,7 @@ for prefix, h in SETS:
                  + np.where(t["flag"], " !", ""))
     wide = t.pivot_table(index=["grouping", "group"], columns="outcome", values="cell", aggfunc="first")
     pats = t.groupby(["grouping", "group"])["patients"].max().rename("patients")
-    order = ["all", "sex", "ethnicity", "race", "education", "age", "APOE", "diagnosis"]
+    order = ["all", "sex", "ethnicity", "language", "race", "education", "living", "age", "APOE", "diagnosis"]
     wide = wide.join(pats).reindex(sorted(wide.index, key=lambda i: (order.index(i[0]), i[1])))
     print(wide[["patients", "PSMS", "IADL", "NPIQ_SEV", "NPIQ_COUNT", "MMSE"]].to_string())
     print(f"  flagged: {int(t['flag'].sum())} of {len(t)} subgroup x outcome cells")
