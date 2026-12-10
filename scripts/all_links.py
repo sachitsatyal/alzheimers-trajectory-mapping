@@ -30,7 +30,9 @@ from alzheimers_trajectory_mapping.cross_lagged import HISTORY_COVARIATES, add_c
 parser = argparse.ArgumentParser()
 parser.add_argument("--config", default="configs/default.yaml")
 parser.add_argument("--model-runs", nargs="+", default=["MH_s1", "MH_s2", "MH_s3"])
+parser.add_argument("--tag", default="", help="suffix for the output files (e.g. synthetic_links), so real results are kept")
 args = parser.parse_args()
+TAG = f"_{args.tag}" if args.tag else ""
 pd.set_option("display.width", 230)
 pd.set_option("display.max_columns", 30)
 
@@ -73,7 +75,7 @@ for split in ("train", "val"):
         rows.append(link_estimates(d, extra, label=label).assign(split=split))
     print(f"{split}: lag-1 pairs {len(p1)}, lag-2 pairs {len(p2)}, same-informant {len(same1)}; covariates {covs}")
 est = pd.concat(rows, ignore_index=True)
-est.to_csv("outputs/all_links_estimates.csv", index=False)
+est.to_csv(f"outputs/all_links{TAG}_estimates.csv", index=False)
 
 scr = [pd.read_csv(f) for r in args.model_runs
        if (f := Path(f"outputs/horizons/{r}_val_no_cdr_scramble.csv")).exists()]
@@ -84,7 +86,7 @@ if model is None:
 train, val = est[est.split == "train"], est[est.split == "val"]
 sens = train[train.analysis.str.contains(r"\|")]
 ver = verdicts(train, val, sens, model)
-ver.to_csv("outputs/all_links_verdicts.csv", index=False)
+ver.to_csv(f"outputs/all_links{TAG}_verdicts.csv", index=False)
 
 
 def stars(p, bonf=False):
@@ -141,4 +143,4 @@ for s, t in LINKS:
                      "lag2": cell(s, o, "lag2"), "model % h1/h2/h3": mcell(s, o)})
 print(pd.DataFrame(full).to_string(index=False))
 print("\nverdict components:\n" + ver.to_string(index=False))
-print("\nsaved outputs/all_links_estimates.csv, outputs/all_links_verdicts.csv")
+print(f"\nsaved outputs/all_links{TAG}_estimates.csv, outputs/all_links{TAG}_verdicts.csv")

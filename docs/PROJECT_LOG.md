@@ -4,7 +4,7 @@ Complete record of the project from environment setup to the current state.
 Purpose: (1) brief a new Claude conversation in this Project, (2) personal study reference,
 (3) source material for the paper's Data, Method and Results sections.
 
-**Version 3.14 — last updated: 10 December 2026.** (Version history: Section 19.)
+**Version 3.16 — last updated: 10 December 2026.** (Version history: Section 19.)
 **Status:** preprocessing done; model built and selected (J3); Aim 1 and Aim 2 results in hand; ablation study
 complete; two professor meetings held (9 and ~20 October); next work = making the ABC (function–behavior–cognition)
 relationships clear (Section 13); Aim 3 not started.
@@ -1506,6 +1506,40 @@ Chronological record of major decisions. Dates are approximate where marked (~).
   and qualifies the model-based ABC map in the paper.
 - Consequences: `synthetic.py`, `scripts/make_synthetic.py`, `scripts/synthetic_check.py`, 2 tests (122 total).
 
+### D45 — Step 3 results: synthetic test NOT PASSED; what it shows (10 Dec 2026)
+- Synthetic scores resemble the real ones (at floor: PSMS 70% vs 74%, IADL 58% vs 62%, NPI-Q 49% vs 49%; MMSE mean
+  23.2 vs 25.1, somewhat more spread).
+- Links data (planted C→A 0.35, C→B 0.12), % CRPS increase h1/h2/h3 (* > 2 SD over 3 models): C→A 7.7* / 11.9* / 9.7
+  (recovered); C→B 3.8 / 3.8 / 3.6 (consistent size but not > 2 SD: **missed**); B→C 0.7* / 0.6* / 0.7 (**false
+  positive**, < 1%); A→B 1.2* at h1 only; others ≈ 0.
+- Null data (no links): C→A 6.3 / 5.0* / 3.0 and C→B 2.3 / 1.9* / 1.7 (each flagged at one horizon only, so "absent"
+  by the rule, but clearly non-zero); A→B 1.5 / 1.6* / 1.3* (**false positive**, < 2%).
+- Result by the pre-specified rule: 9 of 12 decisions correct → **NOT PASSED**.
+- Reading: (1) the scramble test measures predictive information, not directed influence. With correlated domains and
+  noisy measurements, another domain's history helps estimate a patient's latent state, so cognition history improves
+  function forecasts by 3–6% even when no link exists; this artefact is largest for the most informative domain
+  (cognition: many tests). (2) Strong links stand well above it (planted C→A 8–12%; real C→A 15–19% in MH, about
+  3× the null level). (3) Weak links are at the edge of detection with 3 models: planted C→B (0.12) gives 3.6–3.8%,
+  the same as the real C→B (3.8–4.7%), but only about twice the null artefact (1.7–2.3%). (4) Spurious links are
+  small (< 2%).
+- Consequence for the paper: the model-based map needs the null reference. Real cognition → function is far above it;
+  real cognition → behavior is consistent with a weak real link but cannot be separated from the artefact by the
+  model alone, so its support rests on the statistics (regression replication, direction, onset). Before changing
+  any verdict: step 3b = run the full six-link rule (regression + model + checks, `scripts/all_links.py`) on both
+  synthetic datasets, to see whether the combined procedure that produced the real verdicts gets the truth right.
+
+### D46 — Step 3b: the full six-link rule on the synthetic data, pre-specified (10 Dec 2026)
+- Context: D45 showed the model-only scramble test misses a weak link and has a 3–6% shared-severity background. The
+  real verdicts came from the combined D36 rule (regression in both splits + model + informant/medication checks).
+- Procedure: `scripts/all_links.py` unchanged except an output tag, run on data/synthetic_links (model runs
+  SYNL_s1–s3) and data/synthetic_null (SYNN_s1–s3); real informant and medication covariates (non-ABC inputs are real).
+- Rule, fixed before running: a verdict is correct when a planted link is rated Robust or Supported and an absent link
+  Weak or None. **Pass** = all 12 correct. Also reported: the regression part alone and the model part alone.
+- Use: pass → keep the real verdicts and report D45/D46 as calibration of the procedure; regression shows C→B in the
+  null data → the paper drops "predicts" for cognition → behavior and claims association, co-progression and the
+  one-way direction only; any other failure is reported and the affected verdicts qualified.
+- Consequences: `scripts/all_links.py --tag`, `scripts/synthetic_links_check.py`.
+
 ---
 
 ## 17. Glossary (plain language)
@@ -1591,3 +1625,5 @@ Chronological record of major decisions. Dates are approximate where marked (~).
 | 3.12 | 10 Dec 2026 | Step 2 subtype benchmark implemented (D42); results pending |
 | 3.13 | 10 Dec 2026 | Step 2 results: PPV, enrollment ORs (NPI-Q only replicated), LCMM benchmark ARI 0.11 (D43) |
 | 3.14 | 10 Dec 2026 | Step 3 synthetic test of the scramble method pre-specified and implemented (D44) |
+| 3.15 | 10 Dec 2026 | Synthetic test not passed: strong link recovered, weak link missed, null artefact 3–6% for C→A (D45) |
+| 3.16 | 10 Dec 2026 | Step 3b: full six-link rule on synthetic data pre-specified (D46) |
