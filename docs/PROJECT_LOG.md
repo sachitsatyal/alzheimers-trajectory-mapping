@@ -4,7 +4,7 @@ Complete record of the project from environment setup to the current state.
 Purpose: (1) brief a new Claude conversation in this Project, (2) personal study reference,
 (3) source material for the paper's Data, Method and Results sections.
 
-**Version 3.6 — last updated: 13 November 2026.** (Version history: Section 19.)
+**Version 3.8 — last updated: 23 November 2026.** (Version history: Section 19.)
 **Status:** preprocessing done; model built and selected (J3); Aim 1 and Aim 2 results in hand; ablation study
 complete; two professor meetings held (9 and ~20 October); next work = making the ABC (function–behavior–cognition)
 relationships clear (Section 13); Aim 3 not started.
@@ -973,7 +973,34 @@ work moves to Aim 3.
 **Expectations:** cognition → function Robust; cognition → behavior Supported or Robust; function → cognition Weak;
 behavior → cognition, function → behavior, behavior → function None.
 
-Results: pending.
+**Results (run 13 Nov 2026).** Pairs: train lag 1 / lag 2 / same informant = 7,603 / 5,640 / 6,737; val 1,637 / 1,205 /
+1,447. Covariates found: anti-dementia medication, depression diagnosis, psychiatric history. Primary outcome,
+standardized (train → val; † = p < 0.05/12 in train):
+
+| Link | 1 visit + history | 2 visits | Same informant / + meds (train) | MH model % h1/h2/h3 | Verdict |
+|---|---|---|---|---|---|
+| **Cognition → function** (IADL) | +0.228† → +0.325*** | +0.273† → +0.398*** | +0.231 / +0.227 | 14.5* / 18.8* / 17.5* | **Robust** |
+| **Cognition → behavior** (NPI-Q sev) | +0.092** → +0.104 | +0.118† → +0.141* | +0.100 / +0.078 | 3.8* / 4.1* / 4.7* | **Robust** |
+| Function → cognition (MMSE) | +0.211† → +0.084 | +0.202† → +0.125 | +0.200 / +0.187 | 0.6* / 1.0* / 0.5* | Supported (small) |
+| Behavior → function (IADL) | +0.065* → +0.048 | +0.062* → +0.009 | +0.065 / +0.076 | 1.0* / 0.7 / 1.0 | Weak |
+| Function → behavior (NPI-Q sev) | −0.095* → +0.092 | −0.039 → +0.123 | −0.107 / −0.115 | 0.5 / −0.2 / −0.2 | Weak (sign flips) |
+| Behavior → cognition (MMSE) | +0.009 → −0.040 | +0.007 → −0.036 | +0.008 / +0.020 | 1.3 / 1.8 / 1.2 | None |
+
+Secondary outcomes agree: cognition → PSMS +0.188† → +0.234** and +0.245† → +0.313***, model 6.8* / 9.7* / 12.8*;
+cognition → NPI-Q count +0.123† → +0.146* (2 visits), model 4.2* / 4.7* / 5.3*.
+Direction (2 visits): cognition → function +0.273 → +0.398 vs function → cognition +0.202 → +0.125 (n.s. in val);
+cognition → behavior +0.118 → +0.141 vs behavior → cognition +0.007 → −0.036; function ↔ behavior ≈ 0 both ways.
+
+**Against the expectations:** cognition → function Robust (as expected); cognition → behavior Robust (upper end of
+expectation); behavior → cognition None (as expected). Three deviations, reported as the rule gives them:
+function → cognition is **Supported** (expected Weak) only through the model: a tiny but consistent effect (0.5–1.0%,
+> 2 sd at all horizons) while the regression does not replicate in validation; behavior → function and function →
+behavior are **Weak** (expected None) because of training-only p < 0.05; function → behavior changes sign between
+splits and behavior → function is ~0.06 SD, so neither is interpreted as a link.
+
+**Final ABC map:** cognition is the upstream domain. Cognition → function (strong) and cognition → behavior (small)
+are robust; function → cognition is small; behavior influences neither function nor cognition; function and behavior
+do not influence each other. Predictive (Granger-style), not causal.
 
 ---
 
@@ -1355,6 +1382,24 @@ Chronological record of major decisions. Dates are approximate where marked (~).
   Optional and not planned: IADL item-level analysis (why cognition predicts IADL more than PSMS).
 - Consequences: new `all_links.py`, script, 2 tests (109 total).
 
+### D37 — Final ABC map; relationship analysis closed (13 Nov 2026)
+- Evidence: Section 13.4 (one pre-specified rule over all six links, two splits, sensitivity checks, multi-horizon
+  model).
+- Decision: adopt the 13.4 verdicts as the final ABC map: cognition → function Robust; cognition → behavior Robust
+  (small); function → cognition Supported (small, model-only replication); behavior → function and function →
+  behavior Weak (not interpreted as links); behavior → cognition None. Close the relationship analysis; remaining
+  confirmation is the test split (once, at the end) and NACC.
+- Next: final ABC network figure (paper), then Aim 3 (what-if simulation with the multi-horizon model, D35).
+
+### D38 — Paper with Aims 1 and 2 only; Aim 3 deferred (23 Nov 2026)
+- Context: the professor asked for a strong paper covering Aims 1 and 2 now; Aim 3 (what-if simulation) extends it later.
+- Decision: write the paper from current validation results. Draft = Claude Doc "Paper Draft: TARCC ABC Trajectories
+  (Aims 1–2)" (https://claude.ai/artifact/EG7zwF1Wu2HBEvumKXtPQd): title/abstract, introduction, related work, data,
+  model, evaluation protocol, results (next-visit, multi-year J3/MH, subtypes, six-link ABC map, ablations), discussion,
+  limitations, conclusion, figure/table plan. J3 reported for one-step, MH for multi-year (D35).
+- Before submission (TODO in the draft): stronger baselines (GRU, linear mixed model, gradient boosting); lcmm subtype
+  comparison and PPV; figures 2–4; test split once; venue, author list and TARCC approval.
+
 ---
 
 ## 17. Glossary (plain language)
@@ -1432,3 +1477,5 @@ Chronological record of major decisions. Dates are approximate where marked (~).
 | 3.4 | 9 Nov 2026 | Lesson: CPU fallback during MH training; seeds.py device check and progress output |
 | 3.5 | 9 Nov 2026 | Multi-horizon results: better at 2–3 years; model map now shows cognition → behavior at all horizons; D35 |
 | 3.6 | 13 Nov 2026 | All-six-links table pre-specified and implemented (13.4, D36) |
+| 3.7 | 13 Nov 2026 | All-six-links results; final ABC map; relationship analysis closed (D37) |
+| 3.8 | 23 Nov 2026 | Paper plan: Aims 1–2 paper drafted (all sections filled), Aim 3 deferred (D38) |
