@@ -9,6 +9,7 @@ import torch
 from torch import nn
 
 from .decoders import DomainDecoders, last_observed
+from .domain_encoder import DomainSeparatedEncoder
 from .dynamics import CoupledDynamics
 from .encoder import VisitEncoder
 from .history import GaussianPosterior, HistoryEncoder
@@ -23,10 +24,18 @@ class ABCModel(nn.Module):
         self.cfg, self.blocks = cfg, blocks
         d, dz, e = cfg["d"], cfg["latent_dim"], cfg["subtype_embedding_dim"]
         mode = cfg.get("dynamics", "ode")
-        self.encoder = VisitEncoder(meta, cfg)
-        self.history = HistoryEncoder(cfg)
-        self.posterior = GaussianPosterior(d, dz, cfg.get("deterministic", False),
-                                           cfg.get("posterior_logvar_init", -2.0))
+        self.encoder_mode = cfg.get("encoder_mode", "shared")
+        assert self.encoder_mode in ("shared", "domain_separated"), self.encoder_mode
+        if self.encoder_mode == "domain_separated":
+            # Phase 2: each latent block inferred only from its own domain's inputs (domain_encoder.py)
+            self.encoder = DomainSeparatedEncoder(meta, cfg, blocks)
+            self.history = None
+            self.posterior = self.encoder.posterior_info  # exposes .deterministic (used by the loss)
+        else:
+            self.encoder = VisitEncoder(meta, cfg)
+            self.history = HistoryEncoder(cfg)
+            self.posterior = GaussianPosterior(d, dz, cfg.get("deterministic", False),
+                                               cfg.get("posterior_logvar_init", -2.0))
         self.subtypes = SubtypeModel(d, cfg["n_subtypes"], e, cfg["membership_hidden"], cfg["dropout"])
         self.dynamics = CoupledDynamics(blocks, e, cfg["velocity_hidden"], cfg["n_subtypes"],
                                         cfg["ode_steps"], mode, cfg.get("coupling", True))
@@ -38,9 +47,13 @@ class ABCModel(nn.Module):
     def forward(self, batch, n_samples: int, perturb=None):
         """perturb: optional function applied to the posterior samples z0 before the
         dynamics (used by diagnostics, e.g. shuffling one latent block across patients)."""
-        enc = self.encoder(batch)
-        h_tilde = self.history(enc["h"], batch["PI"])
-        mu, logvar, z0 = self.posterior(h_tilde, n_samples)
+        if self.encoder_mode == "domain_separated":
+            enc = self.encoder(batch, n_samples)
+            h_tilde, mu, logvar, z0 = enc["h_tilde"], enc["mu"], enc["logvar"], enc["z0"]
+        else:
+            enc = self.encoder(batch)
+            h_tilde = self.history(enc["h"], batch["PI"])
+            mu, logvar, z0 = self.posterior(h_tilde, n_samples)
         if perturb is not None:
             z0 = perturb(z0)
         embeddings = self.subtypes.embedding.weight

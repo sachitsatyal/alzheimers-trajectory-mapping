@@ -45,10 +45,13 @@ SPECS = {
 }
 
 
-def visit_pairs(arrays: dict, meta: dict, dx_of_patid: dict = None, min_gap=0.5, max_gap=2.0) -> pd.DataFrame:
-    """One row per consecutive visit pair: PATID, row/t (tensor position of visit t), gap,
-    age, dx, and per outcome its level at t and change to t+1 (original scale, NaN if
-    unobserved), oriented so that higher = worse."""
+def visit_pairs(arrays: dict, meta: dict, dx_of_patid: dict = None, min_gap=0.5, max_gap=2.0,
+                lag: int = 1) -> pd.DataFrame:
+    """One row per visit pair (t, t+lag): PATID, row/t (tensor position of visit t), gap,
+    age, dx, and per outcome its level at t and change to t+lag (original scale, NaN if
+    unobserved), oriented so that higher = worse. lag = 1 (default) = consecutive visits;
+    the gap window scales with lag (lag 2 -> 1-4 years). The previous slope always uses
+    the interval t-1 -> t with the unscaled window."""
     names = list(meta["outcomes"])
     Y, MU, PI = arrays["Y"], arrays["MU"], arrays["PI"]
     t_abs = arrays["tau"][..., 0]
@@ -58,25 +61,26 @@ def visit_pairs(arrays: dict, meta: dict, dx_of_patid: dict = None, min_gap=0.5,
     age = arrays["X"][..., i_age] * st["std"]["AGE"] + st["mean"]["AGE"]
     age = np.where(arrays["M"][..., i_age] > 0, age, np.nan)
 
-    ii, tt = np.nonzero((PI[:, :-1] > 0) & (PI[:, 1:] > 0))
+    ii, tt = np.nonzero((PI[:, :-lag] > 0) & (PI[:, lag:] > 0))
     tp = np.maximum(tt - 1, 0)
     has_prev = tt >= 1
     prev_gap = np.where(has_prev, t_abs[ii, tt] - t_abs[ii, tp], np.nan)
     df = pd.DataFrame({"PATID": np.asarray(arrays["PATID"])[ii], "row": ii, "t": tt,
-                       "gap": t_abs[ii, tt + 1] - t_abs[ii, tt], "age": age[ii, tt],
+                       "gap": t_abs[ii, tt + lag] - t_abs[ii, tt], "age": age[ii, tt],
                        "years_since_entry": t_abs[ii, tt] - t_abs[ii, 0], "prev_gap": prev_gap})
     prev_ok = has_prev & (prev_gap >= min_gap) & (prev_gap <= max_gap)
     for k, name in enumerate(names):
         low = meta["outcomes"][name]["low"]
         sign = -1.0 if name in HIGHER_IS_BETTER else 1.0
         now = np.where(MU[ii, tt, k] > 0, Y[ii, tt, k] + low, np.nan)
-        nxt = np.where(MU[ii, tt + 1, k] > 0, Y[ii, tt + 1, k] + low, np.nan)
+        nxt = np.where(MU[ii, tt + lag, k] > 0, Y[ii, tt + lag, k] + low, np.nan)
         prv = np.where(prev_ok & (MU[ii, tp, k] > 0), Y[ii, tp, k] + low, np.nan)
         df[f"{name}_now"] = sign * now
         df[f"{name}_change"] = sign * (nxt - now)
         df[f"{name}_prev_slope"] = sign * (now - prv) / prev_gap  # points per year, previous interval
     df["dx"] = [dx_of_patid.get(p, "unknown") if dx_of_patid else "unknown" for p in df["PATID"]]
-    return df[(df["gap"] >= min_gap) & (df["gap"] <= max_gap)].reset_index(drop=True)
+    df["lag"] = lag
+    return df[(df["gap"] >= min_gap * lag) & (df["gap"] <= max_gap * lag)].reset_index(drop=True)
 
 
 def _z(s: pd.Series) -> pd.Series:

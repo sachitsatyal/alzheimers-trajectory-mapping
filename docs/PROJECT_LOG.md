@@ -4,7 +4,7 @@ Complete record of the project from environment setup to the current state.
 Purpose: (1) brief a new Claude conversation in this Project, (2) personal study reference,
 (3) source material for the paper's Data, Method and Results sections.
 
-**Version 2.0 — last updated: 28 October 2026.** (Version history: Section 19.)
+**Version 3.6 — last updated: 13 November 2026.** (Version history: Section 19.)
 **Status:** preprocessing done; model built and selected (J3); Aim 1 and Aim 2 results in hand; ablation study
 complete; two professor meetings held (9 and ~20 October); next work = making the ABC (function–behavior–cognition)
 relationships clear (Section 13); Aim 3 not started.
@@ -73,7 +73,7 @@ on this relationship part.
 
 **Project**
 - Folder `C:\Users\sachit_satyal\alzheimers-trajectory-mapping` (renamed from `tarcc-abc`).
-- Private GitHub repo `sachitsatyal/alzheimers-trajectory-mapping`, branch `main`, git identity uses the GitHub
+- Public GitHub repo (verified 7 Nov 2026) `sachitsatyal/alzheimers-trajectory-mapping`, branch `main`, git identity uses the GitHub
   noreply email.
 - Python package `alzheimers_trajectory_mapping`, src layout.
 - PyTorch index in `pyproject.toml`:
@@ -648,6 +648,9 @@ Conclusions:
 | 8–9 Oct 2026 | Slides "ABC Trajectory Mapping — Progress Update" (14 slides) and Docs report "ABC Trajectory Mapping: Progress Report on Aims 1 and 2" (both claude.ai artifacts) | High-level results for the 9 Oct professor meeting |
 | 19 Oct 2026 | Slides "ABC Trajectory Mapping — Methods and Results" (17 slides) | Overview, 5-step preprocessing, cohort and outcome ranges, architecture diagram, changes from the draft, forecasting, ABC map, ablation summary, full ablation table, subtypes, subtype per-year chart, within-diagnosis, early identification, caveats, next steps, questions |
 | 20 Oct 2026 | `architecture_v2` figure (PNG, JPG 2800×1336, PDF, SVG) | Paper-style 6-panel architecture updated to the current model |
+| 30 Oct 2026 | Weekly report (Project doc `claude/reports/weekly_2026-10-30.md`) | Status of last week's 8 ideas; Phase 1 results; Phase 2 first results; current ABC map |
+| 28 Oct 2026 | Phase 1 ABC summary, 3 slides: Project doc `claude/slides/ABC_map_Phase1_slides.md` (text version; PowerPoint `ABC_map_Phase1.pptx` built, not storable in project docs) | ABC network diagram with key numbers; two-method evidence table; robustness, limits, Phase 2 |
+| 9 Nov 2026 | Slides "How Function, Behavior and Cognition Relate" (12 slides, claude.ai Slides artifact) for the 10 Nov meeting | ABC map, C–B levels/co-decline, direction (forward vs reverse), prediction 1–3 visits and onset, robustness, onset curves (risk-set), apathy → dementia diagnosis, multi-year forecasts and scramble per horizon, claims, next steps |
 | 9 Oct 2026 | `scripts/plot_subtypes.py` | Subtype trajectory figures (to run on the workstation) |
 
 Questions raised for the professor: which inputs are modifiable for Aim 3; one paper or two (methods paper, e.g.
@@ -680,8 +683,302 @@ recent vs older visits (how far back influence reaches).
 
 ---
 
+### 13.1 Cognition → behavior, symptom-level tests (pre-specified 9 Nov 2026, D27)
+
+Why: the thesis committee notes that the literature has plenty of evidence that cognition and behavior are linked; our
+tests (one-year change in **total** NPI-Q beyond its own history) found only a weak link. The two are not in conflict:
+most published evidence is (a) between-person ("people with worse cognition have more symptoms"), (b) about specific
+symptoms (psychosis, apathy, agitation), (c) over longer follow-up, or (d) about new-onset symptoms. Total NPI-Q mixes
+symptoms that move in different directions, is noisy over one year, and is 0 at 48.8% of visits.
+
+Code: `behavior_groups.py`, `scripts/behavior_groups.py`, `tests/test_behavior_groups.py` (5 tests);
+`cross_lagged.visit_pairs` gained `lag=` (default 1, unchanged). NPI-Q items are read from the raw file
+(`data/raw/TARCC_Main_Data.xlsx`, cached as `data/processed/npi_items.csv`) with the same validity rules as the
+outcome, aligned to tensor positions by visit rank; the script stops unless the item total equals the model's
+NPIQ_SEV at >99% of visits.
+
+**Symptom groups (EADC-NPI four factors, Aalten et al. 2007):** psychosis = delusions, hallucinations, night-time
+behavior; hyperactivity = agitation, elation, disinhibition, irritability, motor disturbance; affective = depression,
+anxiety; apathy = apathy, appetite. Total (ALL12) reported for comparison.
+
+**Pre-specified analyses** (cognition = MMSE + neuropsych composite, function = IADL + PSMS composite, both z-scored,
+worse = higher; patient-clustered SEs; per 1 SD worse cognition):
+1. Levels: group severity now ~ cognition now + age (adjusted version: + function). The literature's claim.
+2. Change: group severity change to the next visit ~ cognition + function + own level + age + diagnosis + gap;
+   **primary = with history covariates** (D23 rule) plus the group's own previous slope; also 2 and 3 visits ahead.
+3. Onset (discrete-time hazard, pooled logistic regression): group absent at t → present at t+1 ~ cognition + function
+   + covariates; secondary: + recent MMSE and neuropsych decline. Odds ratios per 1 SD worse.
+4. Slopes (two-stage parallel process): patient behavior slope ~ MMSE decline slope + baselines + age (≥ 3 visits).
+5. Between-person part of total NPI-Q, from the existing composite_within regression.
+
+**Hypotheses, written before running:** cognition → psychosis, apathy, hyperactivity positive; cognition → affective
+weak or absent (comparison group). **Rules:** Bonferroni for 4 groups (p < 0.0125) on training patients; a link is
+**confirmed** if it also has the same sign and p < 0.05 in validation patients; every analysis is reported, including
+null results; no new groupings or outcomes are added after seeing results without a new decision entry.
+If symptom groups show the link, next is the scramble test and ABC map on those groups (idea 8), then multi-year
+model forecasts (Phase 3).
+
+**Results (run 9 Nov 2026).** Alignment check: raw item total = model NPIQ_SEV at 100% of visits (train 9,850,
+val 2,119). Visits with any symptom (train): psychosis 22%, hyperactivity 33%, affective 31%, apathy 26%, any 49%.
+Pairs: lag 1/2/3 = 7,603 / 5,640 / 4,037 train; 1,637 / 1,205 / 860 val. Cognition coefficients per 1 SD worse
+(train → val; † = p < 0.0125; **C** = confirmed by the pre-specified rule: † in train and same sign with p < 0.05 in val):
+
+| Analysis | Psychosis | Hyperactivity | Affective | Apathy | Total NPI-Q |
+|---|---|---|---|---|---|
+| Levels (+ age) | +0.39† → +0.32† **C** | +0.80† → +0.65† **C** | +0.37† → +0.37† **C** | +0.41† → +0.34† **C** | +1.97† → +1.68† **C** |
+| Levels + function | +0.15† → −0.01 | +0.42† → +0.16 | +0.24† → +0.15 | +0.22† → +0.12 | +1.03† → +0.42 |
+| Change, 1 visit | +0.06* → +0.05 | +0.12† → +0.06 | +0.07† → +0.10 | +0.07† → −0.03 | +0.30† → +0.21 |
+| Change, 1 visit + history (primary) | +0.06* → +0.03 | +0.12† → +0.11 | +0.06* → +0.18† | +0.03 → −0.04 | +0.26† → +0.33 |
+| Change, 2 visits | +0.08† → +0.11 | +0.19† → +0.16 | +0.07* → +0.20† | +0.05 → +0.02 | +0.37† → +0.49* **C** |
+| Change, 3 visits | +0.10† → +0.05 | +0.18† → +0.13 | +0.11† → +0.19* **C** | +0.10† → +0.01 | +0.47† → +0.39 |
+| Onset (OR) | 1.26† → 1.07 | 1.46† → 1.16 | 1.42† → 1.54† **C** | 1.32† → 1.27 | 1.51† → 1.29 |
+| Slopes (pts/yr per SD faster MMSE decline) | +0.11† → +0.08† **C** | +0.13† → +0.11 | +0.08† → +0.09† **C** | +0.10† → +0.08† **C** | +0.41† → +0.35† **C** |
+
+Spearman r (MMSE decline slope vs behavior slope): train 0.14–0.22, val 0.13–0.32 (1,557 / 339 patients).
+Onset + recent decline: previous-interval MMSE/neuropsych slopes add nothing (OR 0.94–1.10 train; val ≈1, apathy
+0.78* opposite sign) → the **level** of impairment, not last year's speed, predicts new symptoms.
+Between-person part, total NPI-Q change: +0.23** → +0.29* (confirmed).
+Function → behavior (same models): levels + function † in both splits for all groups; onset of psychosis OR 1.19† →
+1.50† (confirmed); change of apathy +0.07† → +0.18† (lag 1, not history-adjusted); history-adjusted ≈0 in train.
+
+**Reading:**
+1. **The committee's claim is confirmed:** worse cognition goes with more symptoms of every type (levels, both splits),
+   and patients whose cognition declines faster also worsen faster behaviorally (slopes; 3 of 4 groups + total).
+2. **Prediction forward in time:** in training patients worse cognition predicts worsening of every group at 1, 2 and 3
+   visits and new symptoms (OR 1.26–1.51 per SD), all Bonferroni-significant. Replicated in validation for total
+   NPI-Q at 2 visits and for affective symptoms (3 visits, onset; also † at 1 visit with history and 2 visits).
+   Other validation estimates have the same sign but are not significant (validation has ~1/5 of the pairs).
+3. Effects are **small**: +0.1–0.5 NPI-Q points per SD per 1–3 years; onset odds +26–51% per SD.
+4. **Overlap with function:** with function in the model, cognition's level association halves (train) and is not
+   significant in validation; function predicts behavior levels as strongly. The behavior link is with overall
+   cognitive-functional severity, not specifically cognition.
+5. **Pre-specified specificity hypothesis not supported:** affective symptoms (the expected null) are linked as
+   strongly as the others and replicate best; the link is general across symptom groups.
+6. Consistent with Phase 1: the earlier "weak" verdict came from requiring one-year total NPI-Q change beyond
+   behavior's own history and from validation power; the direction was always positive.
+
+### 13.2 Strengthening checks (pre-specified 9 Nov 2026, D29)
+Code: `behavior_checks.py`, `scripts/behavior_checks.py`, `tests/test_behavior_checks.py` (3 tests);
+`behavior_groups.change_model/onset_model` gained `extra=` covariates and a standardized scale (`dep_sd`);
+the visit table keeps the NPI-Q informant. Raw cache: `data/processed/behavior_raw_v2.csv`.
+Figure: `outputs/figures/onset_aligned_<split>.png` (+ aggregated CSV).
+
+1. **Direction.** Forward (cognition → group change) vs reverse (group level → MMSE change, same covariates:
+   cognition and function composites, own MMSE level, age, diagnosis, gap; lag 1 with history = primary; lag 2),
+   compared as standardized coefficients (coefficient / SD of the outcome's change). Plus conversion to dementia:
+   non-demented visits, P(demented at next visit) ~ each behavior group + cognition + function + age + gap.
+   **Hypothesis:** reverse effects ≈ 0 for every group (as for total NPI-Q → MMSE in Phase 1) and smaller than the
+   forward effects. Open (no direction stated): behavior → dementia conversion (mild behavioral impairment literature
+   reports it); any replicated reverse effect is reported and weakens the directional claim.
+2. **Sensitivity** of the forward effects (lag 1 + history, lag 2, onset):
+   (a) + anti-dementia medication now, DSM depression and other psychiatric diagnosis, psychiatric history, and
+   psychotropic flags parsed from prescription names A–D (antipsychotic, antidepressant, anxiolytic/hypnotic; partial
+   capture: at most 4 names per visit; no name recorded → 0); (b) pairs with the same NPI-Q informant at both visits;
+   (c) within baseline diagnosis (normal, MCI/other, dementia).
+   **Rule:** robust if the estimate keeps its sign and ≥ 50% of its size under (a) and (b). Within diagnosis
+   (exploratory): larger in MCI/dementia than in normal would indicate dose-response.
+3. **Onset-aligned curves.** MMSE at visits −3…+2 around the first visit with each symptom group (cases: absent at ≥ 1
+   earlier visit) vs matched never-symptom patients (same baseline diagnosis, ≥ k+1 visits, aligned at the same visit
+   number). Reported: case − control MMSE one visit before onset, change over the two visits before, change into onset
+   (Welch t-tests). Expectation from D28: cases worse in **level** before onset, without a faster prior decline.
+
+**Results (run 9 Nov 2026; train → val).**
+
+*1. Direction (standardized per 1 SD; forward = cognition → group change; reverse = group → MMSE change):*
+
+| | Psychosis | Hyperactivity | Affective | Apathy | Total |
+|---|---|---|---|---|---|
+| Forward, lag 1 + history | +0.069* → +0.026 | +0.091† → +0.080 | +0.066* → +0.192† | +0.033 → −0.042 | +0.095† → +0.113 |
+| Forward, lag 2 | +0.083† → +0.099 | +0.121† → +0.096 | +0.068* → +0.187† | +0.051 → +0.018 | +0.117† → +0.143* |
+| Reverse, lag 1 + history | +0.012 → −0.055 | +0.021 → +0.006 | −0.022 → −0.044 | +0.002 → −0.037 | +0.008 → −0.038 |
+| Reverse, lag 2 | +0.019 → −0.046 | +0.016 → −0.004 | −0.032 → −0.016 | +0.013 → −0.053 | +0.007 → −0.036 |
+
+Reverse effects: none significant in either split (raw −0.19 to +0.06 MMSE points per SD). **Hypothesis supported:**
+behavior does not predict faster cognitive-test decline; cognition predicts behavior.
+
+Conversion to dementia (non-demented visits; events 88/4,544 train, 24/955 val), OR per 1 SD of behavior, adjusted for
+cognition and function: psychosis 1.31† → 1.24; hyperactivity 1.25† → 0.95; affective 1.15 → 1.08; **apathy 1.24† →
+1.38* (confirmed)**; total 1.30† → 1.19. Cognition OR ≈ 2.5 and function 1.2–1.6 in both splits. Reading: behavior
+(mainly apathy) predicts receiving a dementia **diagnosis**, consistent with the mild-behavioral-impairment literature,
+although it does not predict MMSE decline. Possible reasons: the consensus diagnosis uses clinical judgment that sees
+behavior and function; behavior may mark non-memory neurodegeneration. Few validation events (24).
+
+*2. Sensitivity:*
+- Medications: the prescription-name fields are almost empty (names recorded at 7.0% / 6.1% of visits; psychotropics
+  ≈ 0%) → **psychotropic adjustment not achieved**; the "meds" models adjust for anti-dementia medication, DSM
+  depression and psychiatric history only (D1_OTHPSY not an input). Under this adjustment and with same-informant
+  pairs (89% of pairs), every forward estimate keeps its sign and ≥ 75% of its size (e.g. total lag 1 + history
+  +0.26 → +0.22 meds, +0.28 same informant; onset ORs 1.26–1.51 → 1.24–1.41; val affective +0.18 → +0.19 / +0.21)
+  → **robust by the pre-specified rule**.
+- Within baseline diagnosis (coefficients per 1 SD **within** the stratum, so scales differ between strata):
+  normal: small but significant in train (total +0.10† lag 1, +0.17† lag 2; onset ORs 1.32–1.51†), ≈ 0 in val except
+  onset of apathy 1.48† and affective 1.41*; MCI/other: ≈ 0 or negative, n.s. in both (700 / 179 pairs);
+  dementia: largest point estimates (total +0.32 → +0.88* lag 1; +0.44* → +1.23† lag 2; hyperactivity +0.30† train;
+  affective +0.44† / +0.48† val). Pattern: cognition → behavior worsening is strongest in dementia; symptom onset
+  is predicted mostly among cognitively normal patients (most at-risk pairs are there; 158 / 45 in dementia).
+
+*3. Onset-aligned MMSE (case − matched control):*
+
+| Group | One visit before onset | Change over the 2 visits before | Change into onset |
+|---|---|---|---|
+| Psychosis | −1.01** → −1.50 (p 0.07) | −0.45 (p 0.05) → −0.17 | −0.16 → −0.25 |
+| Hyperactivity | −0.82** → −0.13 | −0.17 → +0.04 | **−0.42* → −1.34**** |
+| Affective | −0.55 → −0.87 | −0.37 → +0.07 | −0.01 → −0.56 |
+| Apathy | −0.30 → +0.05 | −0.19 → +0.19 | −0.90*** → −0.06 |
+
+Cases: 464 / 439 / 464 / 512 train; 114 / 90 / 102 / 111 val. Reading: patients who develop **psychosis** already
+have ~1–1.5 points lower MMSE beforehand (both splits same direction); **hyperactivity** appears together with an extra
+cognitive drop (both splits); no group shows a clearly faster decline before onset (as in D28).
+**Superseded by D31:** these used "never-symptom" controls, which condition on the future (biased).
+
+*3 (primary, risk-set controls, D31; case − control, train → val; cases 464/439/464/512 → 114/90/102/112):*
+
+| Group | One visit before onset | Change over the 2 visits before | Change into onset |
+|---|---|---|---|
+| Psychosis | −0.83* → −0.83 (n.s.) | −0.54* → +0.24 | −0.32 → +0.11 |
+| Hyperactivity | −0.69* → 0.00 | −0.10 → +0.89 | **−0.46* → −1.51**** |
+| Affective | −0.91** → −0.40 | −0.57* → +0.35 | +0.07 → −0.87* |
+| Apathy | −0.67* → −0.07 | −0.43* → −0.02 | −0.52** → −0.08 |
+
+Reading: in training patients, every symptom group appears in people whose MMSE is ~0.7–0.9 points lower one visit
+before, and (except hyperactivity) who declined ~0.4–0.6 points faster over the preceding interval. Validation (≈ 1/5
+of cases) does not replicate the pre-onset differences (same sign for level in psychosis/affective only).
+**Replicated in both splits: hyperactivity appears together with an extra MMSE drop** (−0.46 → −1.51), robust to the
+control definition. The faster pre-onset decline in training is unadjusted for level, so it does not contradict D28
+(prior slope adds nothing once the current level is in the model).
+
+### 13.3 Phase 3: multi-year forecasts (pre-specified 9 Nov 2026, D32)
+Code: `horizons.py`, `scripts/horizons.py`, `tests/test_horizons.py` (5 tests). Runs: J3_s1–s3 (base model),
+validation split. Step 1 uses the trained models **without retraining**.
+
+**Forecast at horizon h** (h = 1, 2, 3 visits ahead): made at origin visit t from information up to t only —
+z_t from the causal encoder; the ODE integrated once over the whole gap t_abs[t+h] − t_abs[t] (RK4 steps × h);
+decoders with visit t's context tokens and the anchor (last observed scores up to t); subtype weights from the
+online posterior (transitions before t). Visits t+1…t+h−1 are never read (tested). h = 1 reproduces `evaluate.py`.
+**Baselines on the same forecasts:** probabilistic LOCF with the training change distribution **at the same
+horizon** (CRPS, coverage); LOCF and a personal linear trend from the last two observed scores (MAE).
+**Scramble test per horizon:** diagnosis-matched, no-CDR domain inputs, 5 repeats, % and CRPS points.
+
+**Hypotheses:** (H1) the model beats probabilistic LOCF in CRPS at h = 2 and 3 on all five outcomes, with the gain
+growing with h for function and cognition; (H2) 90% coverage stays within 85–95%; (H3) cognition → function grows
+with h, and cognition → behavior exceeds 2 sd at h ≥ 2 (as in the regression, Sections 13.1–13.2); behavior →
+cognition stays ≈ 0.
+**Decision rule:** if H1 fails at h ≥ 2 or coverage < 85%, step 2 = retrain with a multi-horizon objective (targets
+1–3 visits ahead in training; config switch; 3 seeds) and repeat. Caveats: one-step-trained decoders are used for
+longer gaps (extrapolation); patients with ≥ t+3 visits are a selected (longer-followed) group, so horizons are
+compared with baselines on identical forecasts, not with each other.
+
+**Results (run 9 Nov 2026; J3_s1–s3, validation; forecasts h1/h2/h3 ≈ 1,640 / 1,210 / 860; median gap 1.0 / 2.0 /
+3.0 years).** h = 1 reproduces the Section 7 numbers exactly.
+
+| Outcome | CRPS gain vs prob. LOCF h1 / h2 / h3 | MAE model vs LOCF at h3 | Coverage h1 / h2 / h3 |
+|---|---|---|---|
+| PSMS | 22.1 / 27.1 / 27.5% | 1.01 vs 1.27 | 0.96 / 0.93 / 0.92 |
+| IADL | 33.9 / 38.4 / 37.6% | 1.73 vs 2.73 | 0.94 / 0.91 / 0.89 |
+| NPI-Q severity | 11.6 / 9.6 / 4.7% (sd 4.0) | 2.03 vs 1.96 | 0.93 / 0.91 / 0.90 |
+| NPI-Q count | 9.3 / 9.8 / 7.9% | 1.27 vs 1.30 | 0.94 / 0.92 / 0.91 |
+| MMSE | 19.1 / 25.5 / 28.9% | 2.03 vs 2.76 | 0.94 / 0.92 / 0.90 |
+
+Personal linear trend is worse than LOCF on every outcome and horizon (noisy two-point slopes).
+**H1 supported:** the model beats horizon-matched probabilistic LOCF at 2 and 3 visits on all five outcomes (NPI-Q
+severity at h3 only marginally: 4.7 ± 4.0%; median MAE slightly worse than LOCF); gains grow with horizon for MMSE
+(19 → 29%) and PSMS (22 → 28%), plateau for IADL (34 → 38%). **H2 supported:** coverage 0.89–0.96, drifting from
+slightly conservative to nominal. → Pre-specified rule does not require multi-horizon retraining for accuracy.
+
+Scramble test per horizon (matched, no CDR, 5 repeats; % CRPS increase / change in CRPS points; * = > 2 sd):
+
+| Link | h1 | h2 | h3 |
+|---|---|---|---|
+| C → IADL | 8.2* / 0.070* | 7.4* / 0.083* | 4.4* / 0.059* |
+| C → PSMS | 5.9* / 0.029* | 6.6* / 0.043* | 4.3* / 0.034* |
+| A → IADL (own) | 5.3* / 0.045* | 6.6* / 0.074* | 7.6* / 0.102* |
+| C → NPI-Q sev | 2.0* / 0.025* | 0.2 / 0.002 | −0.4 / −0.006 |
+| C → NPI-Q count | 2.3* / 0.018* | 0.2 / 0.002 | −0.5 / −0.005 |
+| A → MMSE | 0.8 | 1.2 | 0.9 |
+| B → A / C | ≈ 0 | ≈ 0 | ≈ 0 (MMSE −0.7, i.e. none) |
+| B → B (own) | 20.9* / 0.260* | 16.1* / 0.227* | 12.0* / 0.178* |
+| C → C (own) | 16.7* / 0.191* | 14.0* / 0.183* | 13.2* / 0.197* |
+
+**H3 not supported in the model:** cognition → function stays significant at every horizon but does not grow (ratio
+to function's own history falls 1.6 → 1.1 → 0.6); cognition → behavior is present only one visit ahead and vanishes
+at 2–3 visits, unlike the regression (13.1). Behavior → others ≈ 0 (supported).
+Likely reasons: the models were trained only for one-step forecasts, so nothing taught the dynamics to carry
+cross-domain information over 2–3 years (the shared encoder puts cognition information into z at visit t, but the ODE
+was never asked to propagate it); the regression cognition → behavior effect is small (~0.1 SD) and may be below
+what 5 scramble repeats can detect; the model's own behavior forecasts barely beat LOCF at 3 years.
+
+**Step 2 results: multi-horizon models MH_s1–s3 (D34; run 9 Nov 2026, validation).** Training ~47 s/epoch on the
+GPU, best epochs 20/21/21 (first annealed epochs), coupling total 2.6–3.4 (J3 ≈ 0).
+
+CRPS, J3 → MH (mean over 3 seeds; ✓ = MH better by > 2 sd of seed noise):
+
+| Outcome | h1 | h2 | h3 |
+|---|---|---|---|
+| PSMS | 0.498 → 0.503 (+1.0%) | 0.652 → 0.668 (+2.5%) | 0.790 → 0.762 (−3.5%) |
+| IADL | 0.850 → 0.854 (+0.5%) | 1.122 → 1.046 (−6.8%) ✓ | 1.345 → 1.189 (−11.6%) ✓ |
+| NPI-Q severity | 1.245 → 1.269 (+1.9%) | 1.408 → 1.420 (+0.9%) | 1.491 → 1.420 (−4.8%) |
+| NPI-Q count | 0.771 → 0.788 (+2.2%) | 0.856 → 0.864 (+0.9%) | 0.932 → 0.897 (−3.8%) |
+| MMSE | 1.145 → 1.140 (−0.4%) | 1.299 → 1.259 (−3.1%) | 1.493 → 1.338 (−10.4%) ✓ |
+
+Gain vs horizon-matched probabilistic LOCF at h3: IADL 45% (J3 38%), MMSE 36% (29%), PSMS 30% (28%), NPI-Q count 11%
+(8%), NPI-Q severity 9% (5%). Coverage 0.91–0.97 at every horizon (J3 at h3: 0.89–0.92).
+**D34 adoption rule:** MH improves h2–h3 beyond 2 sd for IADL (h2, h3) and MMSE (h3) and no outcome is clearly worse
+at h3, but one-step loss is +2.2% for NPI-Q count (limit 2%) and +1.9% for NPI-Q severity → rule **narrowly not met**
+for replacing J3 everywhere.
+
+Scramble test per horizon on MH (matched, no CDR, 5 repeats; % CRPS increase / CRPS points; * = > 2 sd):
+
+| Link | h1 | h2 | h3 | J3 (h1 / h2 / h3, %) |
+|---|---|---|---|---|
+| C → IADL | 14.5* / 0.124* | 18.8* / 0.197* | 17.5* / 0.208* | 8.2 / 7.4 / 4.4 |
+| C → PSMS | 6.8* / 0.034* | 9.7* / 0.065* | 12.8* / 0.097* | 5.9 / 6.6 / 4.3 |
+| A → IADL (own) | 6.9* / 0.059* | 9.0* / 0.094* | 9.4* / 0.112* | 5.3 / 6.6 / 7.6 |
+| **C → NPI-Q severity** | **3.8* / 0.048*** | **4.1* / 0.059*** | **4.7* / 0.066*** | 2.0 / 0.2 / −0.4 |
+| **C → NPI-Q count** | **4.2* / 0.033*** | **4.7* / 0.040*** | **5.3* / 0.048*** | 2.3 / 0.2 / −0.5 |
+| A → MMSE | 0.6* | 1.0* | 0.5* | 0.8 / 1.2 / 0.9 |
+| B → MMSE | 1.3 | 1.8 | 1.2 | ≈ 0 |
+| B → PSMS / IADL | 1.4* / 1.0* | 1.4 / 0.7 | 0.0 / 1.0 | ≈ 0 |
+| A → NPI-Q | ≈ 0 | ≈ 0 | ≈ 0 | ≈ 0 |
+| B → B (own, sev) | 34.4* | 34.1* | 38.0* | 20.9 / 16.1 / 12.0 |
+| C → C (own) | 17.2* | 19.0* | 22.6* | 16.7 / 14.0 / 13.2 |
+
+Reading: trained to forecast 2–3 years ahead, the model's own map **agrees with the statistics**: cognition →
+function strong and growing with horizon (≈ 2× function's own history in CRPS points); **cognition → behavior small
+but significant at every horizon and growing (3.8 → 4.7% severity, 4.2 → 5.3% count)**; behavior → cognition ≈ 0 at
+every horizon (direction preserved); function → cognition small (0.5–1.0%); function ↔ behavior ≈ 0; behavior →
+function small at h1 only. H3 (D32) is supported by the multi-horizon model, not by the one-step model.
+Not selected on link size: the training option and the adoption rule were fixed before these runs (D34).
+
+### 13.4 All six links under one rule (pre-specified 13 Nov 2026, D36)
+Why: cognition ↔ behavior received targeted checks (13.1–13.2); the other links were judged by the general methods
+only. Before closing the relationship analysis, every directed link is judged by the same rule.
+Code: `all_links.py`, `scripts/all_links.py`, `tests/test_all_links.py` (2 tests). Inputs: processed tensors,
+consensus files, `data/processed/behavior_raw_v2.csv` (informant), MH scramble files (13.3).
+
+- **Statistics:** cross-lagged regression with composite levels (function = IADL + PSMS, behavior = NPI-Q severity,
+  cognition = MMSE + neuropsych), other domains, own level, age, diagnosis, gap; **1 visit ahead + history covariates
+  (primary)** and 2 visits ahead; standardized = coefficient / SD of the outcome change; train and val in one run.
+- **Primary outcome per target:** function = IADL, behavior = NPI-Q severity, cognition = MMSE (PSMS, NPI-Q count shown).
+- **Sensitivity (train, primary analysis):** same NPI-Q informant at both visits (proxy for the same caregiver
+  reporting function and behavior); + anti-dementia medication, depression diagnosis, psychiatric history.
+- **Model:** multi-horizon model (MH_s1–s3) scramble test, % CRPS increase at 1/2/3 visits, > 2 sd flagged.
+- **Direction:** forward vs reverse for each pair of domains on the standardized scale (2 visits).
+
+**Rule (written before running):** stats = train p < 0.05/12 (6 links × 2 horizons) and validation same sign with
+p < 0.05, at 1 visit (+history) or 2 visits; model = MH scramble > 2 sd at ≥ 2 of 3 horizons; checks = train estimate
+keeps its sign and ≥ 50% of its size with same informant and with medication/psychiatric adjustment.
+**Robust** = stats + model + checks; **Supported** = (stats or model) + checks; **Weak** = any train p < 0.05 or one
+model horizon; **None** otherwise. Results feed the final ABC map figure; the relationship analysis then closes and
+work moves to Aim 3.
+**Expectations:** cognition → function Robust; cognition → behavior Supported or Robust; function → cognition Weak;
+behavior → cognition, function → behavior, behavior → function None.
+
+Results: pending.
+
+---
+
 ## 14. Open items
-1. **ABC relationship plan** (Section 13) — Phase 1 scramble analyses (D17–D19) and cross-lagged regression (D20) done; **Phase 1 complete (D17–D23)**; next: Phase 2 (domain-separated encoders).
+1. **ABC relationship plan** (Section 13) — Phase 1 scramble analyses (D17–D19) and cross-lagged regression (D20) done; **Phase 1 complete (D17–D23)**; Phase 2 started: domain-separated encoder (D24); W nonzero but carries ≈0 forecast information at one-step horizon (D25, D26); next: free-W vs no-W comparison (pending). **Cognition → behavior symptom-level tests (D27, D28, Section 13.1)**: done; strengthening checks done (D29, D30, 13.2): cognition → behavior directional and robust; apathy predicts dementia conversion; link confirmed at the level and slope scale and for total NPI-Q at 2 visits, affective at 3 visits/onset.
 2. paper_context check (latent usage) → adopt or not.
 3. Run `plot_subtypes.py` on the workstation and add real figures to the deck.
 4. Stronger baselines: GRU and linear model.
@@ -896,6 +1193,168 @@ Chronological record of major decisions. Dates are approximate where marked (~).
 - Consequences: Phase 2 (domain-separated encoders, W as the ABC map) starts with explicit targets: recover a strong
   W(A←C); check whether W(C←A) and W(B←C) are small but nonzero; W(·←B) ≈ 0.
 
+### D24 — Phase 2 step 1: domain-separated encoder design (28 Oct 2026)
+- Context: with one shared encoder, each latent block is inferred from all inputs, so cross-domain information bypasses
+  the coupling W (learned ≈ 0). Phase 2 makes W the model's own ABC map.
+- Decision: new config switch `model.encoder_mode: shared | domain_separated` (default shared = current J3 model).
+  In domain_separated mode (`domain_encoder.py`):
+  - S block: existing visit encoder over context categories only (demographic, clinical, biomarker, genomic, social,
+    caregiver) + static + time, own causal transformer (width d = 128).
+  - A, B, C blocks: each from its own ABC-history inputs only ([values; masks] → linear → LayerNorm + Time2Vec → own
+    causal transformer, width `domain_d` = 64, `domain_layers` = 2, 4 heads) → own Gaussian posterior.
+  - Domain inputs assigned with `domains.py` (`domain_input_variant`, default "main": CDR boxes by content); CDR global
+    and literacy are not used (S drives all domains and must not carry domain scores).
+  - Subtype membership reads a linear summary of all four streams at visit 1 (a coarse, 3-category shared path).
+  - Decoders unchanged (own block, anchor, context tokens without ABC history).
+- Known remaining shared paths: subtype (3 categories); clinical diagnosis in S (cognition-related → would make
+  W(A←C) conservative).
+- Checks: tests prove cognition inputs reach only block C, and that function forecasts change with cognition inputs
+  only when W(A←C) ≠ 0. Domain constants moved to `domains.py` (diagnostics re-exports them).
+- New script `scripts/w_map.py` prints W norms per run/subtype. Planned runs: P2_sep (coupling_penalty 1e-3),
+  then lasso 1e-4 and 0, 3 seeds each; read the map from W and from the scramble test.
+
+### D25 — First domain-separated run (P2_sep, 1 seed): W is now used (28 Oct 2026)
+- Run: `train.py --name P2_sep --set model.encoder_mode=domain_separated`; 799,967 parameters; ~9.8 s/epoch;
+  best epoch 32 of 43. Streams: A 6 inputs, B 3 (GDS-30, NPI-Q sev/count), C 20; unused: CDR global, literacy.
+- Accuracy (val CRPS, P2_sep vs J3 3-seed mean): PSMS 0.497 vs 0.499; IADL 0.877 vs 0.850 (+3%); NPI-Q sev 1.217
+  vs 1.244 (−2%); count 0.759 vs 0.771; MMSE 1.126 vs 1.144. Still beats probabilistic LOCF on all five; coverage
+  0.93–0.96. Subtype sizes 35/41/25%.
+- W norms (mean over subtypes): **A←C 0.238**, B←A 0.207, B←C 0.097, A←B 0.092, C←A 0.083, C←B 0.028.
+  Coupling total rose throughout training (0.38 → 2.45) instead of staying ≈ 0 as with the shared encoder.
+- Reading: the strongest learned link is cognition → function, as in Phase 1. Function → behavior (0.21) is the
+  second largest although Phase 1 found it inconsistent. W norms are in latent units, not forecast effects.
+- Decision: confirm with 3 seeds (P2sep_s1–s3), then read the map functionally with the matched scramble test on
+  these models (cross-domain effects can now only flow through W or the subtype), and with W per seed.
+
+### D26 — Domain-separated model, 3 seeds: W is nonzero but carries almost no forecast information (28 Oct 2026)
+- Accuracy (P2sep_s1–s3, val CRPS mean ± sd vs J3): PSMS 0.502±0.006 vs 0.499; **IADL 0.880±0.007 vs 0.850 (+3.5%,
+  consistent)**; NPI-Q sev 1.232±0.005 vs 1.244; count 0.765±0.001 vs 0.771; MMSE 1.129±0.016 vs 1.144.
+  Coverage 0.94–0.97.
+- W norm (mean over subtypes, mean ± sd over seeds): A←C 0.240±0.069, B←A 0.212±0.064, A←B 0.174±0.015,
+  B←C 0.103±0.021, C←A 0.101±0.028, C←B 0.052±0.019. Ranking not stable across seeds (seed 3: B←A > A←B > A←C).
+- Matched scramble test on these models (% CRPS increase, all patients): **C → IADL 0.6±0.2% (0.006 points)**,
+  C → PSMS 0.4%, C → NPI-Q 0.2%, A → B/C ≈ 0, B → A/C ≈ 0; own-domain effects large (A → IADL 13.6%, B → NPI-Q sev
+  23.7%, C → MMSE 26.7%). Compare J3 (shared encoder): C → IADL 8.4% (0.071 points).
+- Reading: once cognition can reach function only through W, almost none of it does; the IADL forecast loses about
+  the information the shared encoder took directly from cognition (+0.03 CRPS). W norms are not effects: W acts only on
+  the change within one interval, through tanh(z), and is held back by the velocity penalty (1e-3) and the lasso (1e-3).
+- Decision: test whether a freer W can carry the link: (1) P2sepW0 = coupling_penalty 0, velocity_penalty 1e-4;
+  (2) P2sepNoW = coupling off (no cross-domain path at all). 3 seeds each. The IADL gain from NoW → W0 is the
+  cross-domain information that flows through W; if W0 recovers J3's IADL accuracy, the W map becomes meaningful.
+
+### D27 — Pre-specified cognition → behavior tests with NPI-Q symptom groups (9 Nov 2026)
+- Context: the committee points to strong literature evidence for cognition → behavior; our one-year total NPI-Q tests
+  found only a weak link (D23, D26).
+- Options considered: multi-year model forecasts (Phase 3, expensive); symptom groups; onset models; longer lags;
+  linked slopes; between-person association.
+- Decision: run the cheap classical designs first, pre-specified in Section 13.1 (EADC-NPI four groups; levels, change at
+  lag 1/2/3 with history adjustment as primary, onset, slopes, between-person); fixed hypotheses (psychosis, apathy,
+  hyperactivity linked; affective as comparison); Bonferroni across 4 groups; replication in validation required; all
+  results reported. Multi-year model forecasts after this.
+- Consequences: new `behavior_groups.py`, script, 5 tests (96 total); `visit_pairs(lag=)`. Raw NPI-Q items read from the
+  raw TARCC file (not model inputs).
+
+### D28 — Cognition → behavior: results of the pre-specified tests (9 Nov 2026)
+- Evidence: Section 13.1 results (train and val).
+- Decision: update the ABC map: **cognition → behavior = confirmed as association and co-progression** (levels, slopes,
+  between-person) and **predictive in training, partly replicated** (total NPI-Q at 2 visits; affective at 3 visits and
+  onset); small effects; shared with functional severity; not symptom-specific (affective hypothesis failed and is
+  reported as such). Recent cognitive decline adds nothing beyond the current level for symptom onset.
+- Wording for the committee/paper: "worse cognition is associated with more neuropsychiatric symptoms of every type,
+  faster cognitive decline accompanies faster behavioral worsening, and worse cognition predicts new symptoms and
+  worsening over 1–3 years (strong in training patients, same direction in held-out patients); effects are small and
+  overlap with functional impairment." Not causal.
+- Not done (would be post hoc): pooled train+val estimates; per-subtype symptom-group results. Any such analysis is
+  labeled exploratory. The test split remains untouched for the final evaluation.
+
+### D29 — Strengthening checks before multi-year model forecasts (9 Nov 2026)
+- Context: D28 confirmed cognition → behavior as association/co-progression and partly as prediction; open questions:
+  direction, confounding by medications/informants, severity, and held-out power.
+- Decision: run the pre-specified direction, sensitivity and onset-aligned analyses (Section 13.2) on train and val.
+  Then Phase 3 (multi-year forecasts with the deep model, Section 13): forecast 1, 2, 3 visits ahead from the history
+  up to visit t only, compare with baselines per horizon, repeat the scramble test per horizon. Test split stays
+  untouched; NACC request to be started in parallel for external replication.
+- Consequences: new `behavior_checks.py`, script, 3 tests (99 total).
+
+### D30 — Results of the strengthening checks (9 Nov 2026)
+- Evidence: Section 13.2.
+- Decision: the ABC map states **cognition → behavior** (directional: reverse ≈ 0 in both splits; robust to available
+  medication/psychiatric adjustment and to informant changes; strongest in dementia) with the caveat that **behavior,
+  especially apathy, predicts conversion to a dementia diagnosis** without predicting MMSE decline. Psychosis onset is
+  preceded by lower cognition; hyperactivity onset coincides with a cognitive drop.
+- Limitation recorded: psychotropic medications cannot be adjusted for in TARCC (prescription names essentially
+  unrecorded); ask TARCC whether medication class data exist.
+- Next: Phase 3 (multi-year model forecasts and scramble test per horizon), plan to be logged before coding.
+
+### D31 — Correction: onset-aligned controls by risk-set sampling (9 Nov 2026)
+- Context: the training figure showed control MMSE **rising** after visit 0 (to ~27 at +2) and a V shape in every
+  panel. Cause: D29 controls had to be symptom-free at **every observed visit, including future ones**; patients who
+  stay well and keep attending are selected as healthy (conditioning on the future; also changing composition across
+  the x-axis). This exaggerates case–control differences, especially after onset.
+- Decision: controls are sampled from the **risk set** (same baseline diagnosis, observed and symptom-free at every
+  visit up to and including the matched visit k, ≥ 1 earlier observed visit; later visits unrestricted, so future cases
+  may serve as controls = incidence-density sampling). Figure adds a second row: within-patient MMSE change from
+  visit −1 (removes level differences and reduces composition effects); points shown only with n ≥ 20. The
+  "never" controls are still printed for comparison only. Rerun done: results in Section 13.2 (replace D30's
+  onset-curve statements: only the hyperactivity–cognitive-drop link replicates; pre-onset differences are
+  training-only).
+- Consequences: `onset_aligned(controls="risk_set" | "never")`, 1 new test (100 total).
+
+### D32 — Phase 3 starts: multi-year forecasts from the trained model (9 Nov 2026)
+- Context: cognition → behavior and cognition → function effects grow at 2–3 visits in the regression (13.1);
+  Aim 3 (what-if simulation) needs multi-year rollouts; one-step forecasts are dominated by the last score.
+- Decision: step 1 = evaluate J3 models at horizons 1–3 without retraining, against horizon-matched baselines, and
+  repeat the scramble test per horizon (Section 13.3, hypotheses H1–H3, decision rule for multi-horizon training).
+- Note: the public GitHub repo is at "Project log v2.0"; Phase 2 and behavior-analysis files must be pushed.
+- Consequences: new `horizons.py`, script, 5 tests (105 total).
+
+### D33 — Phase 3 step 1 results; proposal for multi-horizon training (9 Nov 2026)
+- Evidence: Section 13.3. Multi-year forecasting works without retraining (H1, H2 supported): up to 3 years ahead,
+  CRPS 28% (PSMS), 38% (IADL), 29% (MMSE), 8% (NPI-Q count) and 5% (NPI-Q severity) below horizon-matched
+  probabilistic LOCF. The model-based ABC map does not reproduce the regression's longer-horizon cognition → behavior
+  link (H3 not supported); cognition → function holds at all horizons.
+- Proposal (not pre-specified by D32's rule, motivated by H3): step 2 = multi-horizon training (loss on visits
+  t+1…t+3 from origin t), so the dynamics must carry information across years; selected on validation CRPS at h2–h3,
+  never on link size; then repeat the horizon evaluation and scramble. Approved 9 Nov (D34).
+
+### D34 — Multi-horizon training (Phase 3 step 2) (9 Nov 2026)
+- Context: discussed whether it is worth it given the cognition → behavior evidence. Agreed assessment: the
+  statistical evidence (13.1–13.2) already supports "cognition and behavior are linked; cognition predicts later
+  behavioral worsening, not the reverse; small effect, overlapping with function"; its weakness is replication power
+  (test split at the end, NACC), not modeling. Multi-horizon training is justified by **Aim 3** (multi-year rollouts)
+  and long-horizon accuracy (behavior barely beats LOCF at 3 years); cognition → behavior is a **secondary readout**
+  (estimated ~30% chance the model-based link becomes clear). After tomorrow's meeting the focus moves on from C → B.
+- Decision: `training.horizons` (default [1] = unchanged) and `training.horizon_weight` (0.5). With [1, 2, 3], each
+  batch also forecasts 2 and 3 visits ahead from every origin (ODE over the whole gap, RK4 steps × h); extra term =
+  weight × mean NLL of visit t+h mixed over subtypes with the patient's detached responsibilities from the one-step
+  objective (the patient-level subtype likelihood itself is unchanged, so no observation is double-counted there).
+  Early stopping on validation one-step loss + the same weighted horizon terms ("select").
+- Runs: `seeds.py --name MH --set "training.horizons=[1, 2, 3]"` (MH_s1–s3), then `horizons.py --names J3_s1 J3_s2
+  J3_s3 MH_s1 MH_s2 MH_s3 [--scramble]`. Adopt MH if CRPS at h2–h3 improves beyond 2 sd of seed noise without
+  losing more than 2% at h1; never selected on link size; all results reported.
+- Consequences: `loss.compute_loss` returns `resp` in stats; `horizons.horizon_forward/horizon_nll`; `train.py`
+  multi-horizon terms and selection; 2 tests (107 total).
+
+### D35 — Multi-horizon model results: two models for two jobs (9 Nov 2026)
+- Evidence: Section 13.3 step 2.
+- Decision (proposed, for confirmation): keep **J3** as the reference for **one-step** (next-visit) results, because the
+  pre-specified rule is narrowly not met (NPI-Q count +2.2% at h1); use **MH** for **multi-year** forecasts, the
+  multi-horizon ABC map and Aim 3, where it is clearly better (IADL −12%, MMSE −10% CRPS at 3 years) and better
+  calibrated. Report both in the paper; the dual use is stated, not hidden.
+- ABC map: the model-based map now independently supports cognition → behavior (small, all horizons, growing),
+  consistent with Sections 13.1–13.2; cognition → function strengthened; behavior → cognition none.
+- Caveats: one validation split; 5 scramble repeats; best epochs at the first annealed epoch in all seeds (horizon
+  terms worsen as subtypes separate; candidate follow-up: longer patience or horizon weight 0.25).
+
+### D36 — One pre-specified table for all six ABC links, then close the relationship analysis (13 Nov 2026)
+- Context: question whether the cognition-focused checks should be repeated for the other links. Assessment: the
+  general methods already covered all six; three links are null under every method, so repeating the full symptom-level
+  battery would add multiple-testing noise. The checks that transfer (same-scale direction, informant and medication
+  sensitivity, multi-horizon model map) are applied to all six links under one rule (Section 13.4).
+- Decision: run `scripts/all_links.py`; adopt its verdicts for the final ABC map; then move to Aim 3.
+  Optional and not planned: IADL item-level analysis (why cognition predicts IADL more than PSMS).
+- Consequences: new `all_links.py`, script, 2 tests (109 total).
+
 ---
 
 ## 17. Glossary (plain language)
@@ -912,6 +1371,10 @@ Chronological record of major decisions. Dates are approximate where marked (~).
 - **Granger-style influence**: X's past helps predict Y's future beyond Y's own past; predictive, not causal.
 - **ARI**: agreement between two groupings (1 = identical, 0 = chance).
 - **Online posterior**: subtype probabilities using only visits seen so far.
+- **Pre-specification**: writing down analyses, outcomes and success rules before seeing results, so a positive finding
+  cannot be the product of trying many versions.
+- **Discrete-time hazard (onset) model**: logistic regression on visit-to-visit transitions among people without the
+  symptom yet; odds ratio = how much a predictor raises the odds of the symptom appearing by the next visit.
 
 ---
 
@@ -926,6 +1389,13 @@ Chronological record of major decisions. Dates are approximate where marked (~).
 - A shared encoder makes explicit coupling (W) redundant; to read relationships from the model, information paths must
   be separated by design.
 - Check stated defaults against the code (evaluation sample count).
+- In `--set` overrides write small numbers with a decimal point (`0.0001`, `1.0e-4`): YAML reads `1e-4` as text,
+  which crashed the loss (P2sepW0, 28 Oct).
+- Check the device before long runs: MH_s1 (9 Nov) silently trained on the CPU (~370 s/epoch, GPU idle) and slowed the
+  workstation; `torch.cuda.is_available()` was True again after re-login. `seeds.py` now prints the device, stops if
+  no GPU is visible (`--allow-cpu` to override) and prints one line per epoch; run it with `$env:PYTHONUNBUFFERED="1"`
+  and `| Tee-Object outputs\<name>_train.log` so progress survives a dropped Remote Desktop connection. Disconnect,
+  do not sign out: signing out ends the run. Multi-horizon training on the GPU: ~49 s/epoch (vs ~9 s one-step).
 
 ---
 
@@ -944,3 +1414,21 @@ Chronological record of major decisions. Dates are approximate where marked (~).
 | 1.8 | 28 Oct 2026 | Extended regression results: cognition → function and isolated behavior established; function → cognition disagreement; plan D22 |
 | 1.9 | 28 Oct 2026 | History-adjusted regression implemented (86 tests); results pending |
 | 2.0 | 28 Oct 2026 | Phase 1 complete: history-adjusted results, consolidated ABC map, primary specification (D23) |
+| 2.1 | 28 Oct 2026 | Phase 1 summary slides added to project resources |
+| 2.2 | 28 Oct 2026 | Phase 2 step 1: domain-separated encoder implemented behind a switch (D24); first run pending |
+| 2.3 | 28 Oct 2026 | First domain-separated run: accuracy ≈ J3, W used, strongest link A←C (D25) |
+| 2.4 | 28 Oct 2026 | 3 seeds + scramble on separated model: W nonzero but ≈0 forecast effect; IADL +3.5% worse; plan W0/NoW (D26) |
+| 2.5 | 30 Oct 2026 | Weekly report saved to project; YAML number lesson; W0/NoW results pending |
+| 2.6 | 9 Nov 2026 | Cognition → behavior symptom-group analyses pre-specified and implemented (Section 13.1, D27); repo now public |
+| 2.7 | 9 Nov 2026 | Symptom-group results: cognition → behavior confirmed (levels, slopes, 2-visit total, affective); D28 |
+| 2.8 | 9 Nov 2026 | Direction, sensitivity and onset-aligned checks pre-specified and implemented (Section 13.2, D29); Phase 3 next |
+| 2.9 | 9 Nov 2026 | Strengthening results: direction supported, robust to informant/available meds, apathy → dementia conversion, onset curves; D30 |
+| 2.10 | 9 Nov 2026 | Correction D31: onset-curve controls by risk-set sampling (never-symptom controls biased) |
+| 2.11 | 9 Nov 2026 | Risk-set onset curves: pre-onset differences train only; hyperactivity + cognitive drop replicated |
+| 3.0 | 9 Nov 2026 | Phase 3 started: multi-year forecast evaluation and scramble per horizon pre-specified and implemented (13.3, D32) |
+| 3.1 | 9 Nov 2026 | Phase 3 step 1 results: model beats baselines up to 3 years; model ABC map per horizon (H3 not supported); D33 |
+| 3.2 | 9 Nov 2026 | Multi-horizon training implemented behind a switch (D34); C → B judged sufficiently supported statistically |
+| 3.3 | 9 Nov 2026 | Meeting deck for 10 Nov added to deliverables (Section 12) |
+| 3.4 | 9 Nov 2026 | Lesson: CPU fallback during MH training; seeds.py device check and progress output |
+| 3.5 | 9 Nov 2026 | Multi-horizon results: better at 2–3 years; model map now shows cognition → behavior at all horizons; D35 |
+| 3.6 | 13 Nov 2026 | All-six-links table pre-specified and implemented (13.4, D36) |

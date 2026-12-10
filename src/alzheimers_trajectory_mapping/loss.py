@@ -71,4 +71,5 @@ def compute_loss(model, batch, out, beta=1.0, velocity_penalty=1e-3, temperature
             "forecast_positions": int(n_pos.item()),
             "coupling_total": float(coupling),
         }
+    stats["resp"] = resp.detach()   # subtype responsibilities (B, J), used by multi-horizon terms
     return loss, stats

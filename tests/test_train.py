@@ -76,3 +76,15 @@ def test_log_contains_interaction_map(tmp_path):
     train(cfg, tmp_path / "run", device="cpu", verbose=False)
     record = json.loads((tmp_path / "run" / "log.jsonl").read_text().splitlines()[-1])
     assert "A<-B" in record["interaction_map"]["0"]
+
+def test_multi_horizon_training_runs_and_logs_each_horizon(tmp_path):
+    for split in ("train", "val"):
+        write_split(tmp_path, split)
+    (tmp_path / "meta.json").write_text(json.dumps(META))
+    cfg = {**CFG, "data": {"processed_dir": str(tmp_path)},
+           "training": {**CFG["training"], "max_epochs": 2, "horizons": [1, 2, 3], "horizon_weight": 0.5}}
+    summary = train(cfg, tmp_path / "run", device="cpu", verbose=False)
+    assert np.isfinite(summary["best_val_loss"])
+    record = json.loads((tmp_path / "run" / "log.jsonl").read_text().splitlines()[-1])
+    assert {"nll_h2", "nll_h3"} <= set(record["train"]) and {"nll_h2", "nll_h3", "select"} <= set(record["val"])
+    assert record["val"]["select"] > record["val"]["loss"]

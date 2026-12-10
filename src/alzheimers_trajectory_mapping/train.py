@@ -58,7 +58,9 @@ def to_device(batch, device):
 
 
 @torch.no_grad()
-def evaluate(model, loader, device, n_samples, free_bits=0.0, coupling_penalty=1e-3, beta=1.0) -> dict:
+def evaluate(model, loader, device, n_samples, free_bits=0.0, coupling_penalty=1e-3, beta=1.0,
+             horizons=(1,), horizon_weight=0.5) -> dict:
+    from .horizons import horizon_forward, horizon_nll
     model.eval()
     totals, n_batches = {}, 0
     abs_err, counts = 0.0, 0.0
@@ -69,6 +71,13 @@ def evaluate(model, loader, device, n_samples, free_bits=0.0, coupling_penalty=1
                                 coupling_penalty=coupling_penalty)
         for k in ("loss", "nll", "kl_per_position", "active_units", "subtype_divergence"):
             totals[k] = totals.get(k, 0.0) + stats[k]
+        select = stats["loss"]
+        for h in horizons:
+            if h > 1:
+                nll_h, _ = horizon_nll(model, batch, horizon_forward(model, batch, n_samples, h), stats["resp"], h)
+                totals[f"nll_h{h}"] = totals.get(f"nll_h{h}", 0.0) + nll_h.item()
+                select += horizon_weight * nll_h.item()
+        totals["select"] = totals.get("select", 0.0) + select
         n_batches += 1
 
         y_next, mu_next, _ = next_visit_targets(batch)
@@ -104,6 +113,11 @@ def train(cfg: dict, run_dir, device=None, verbose=True) -> dict:
     if verbose:
         print(f"device={device} parameters={n_params:,} train_patients={len(train_loader.dataset)}")
 
+    from .horizons import horizon_forward, horizon_nll
+    horizons = tuple(tcfg.get("horizons", [1]))
+    horizon_weight = tcfg.get("horizon_weight", 0.5)
+    if verbose and horizons != (1,):
+        print(f"multi-horizon training: horizons={horizons} weight={horizon_weight}")
     best, best_epoch, waited, history = float("inf"), -1, 0, []
     log_path = run_dir / "log.jsonl"
     log_path.write_text("")
@@ -119,6 +133,12 @@ def train(cfg: dict, run_dir, device=None, verbose=True) -> dict:
                                        velocity_penalty=tcfg["velocity_penalty"],
                                        temperature=temperature, free_bits=tcfg.get("free_bits", 0.0),
                                        coupling_penalty=tcfg.get("coupling_penalty", 1e-3))
+            for h in horizons:
+                if h > 1:   # D34: also forecast h visits ahead from each origin visit
+                    nll_h, _ = horizon_nll(model, batch, horizon_forward(model, batch, mcfg["samples_train"], h),
+                                           stats["resp"], h)
+                    loss = loss + horizon_weight * nll_h
+                    sums[f"nll_h{h}"] = sums.get(f"nll_h{h}", 0.0) + nll_h.item()
             if not torch.isfinite(loss):
                 raise RuntimeError(f"non-finite loss at epoch {epoch}: {stats}")
             optimizer.zero_grad(set_to_none=True)
@@ -131,7 +151,8 @@ def train(cfg: dict, run_dir, device=None, verbose=True) -> dict:
             n += 1
 
         val = evaluate(model, val_loader, device, mcfg["samples_train"], tcfg.get("free_bits", 0.0),
-                       tcfg.get("coupling_penalty", 1e-3), beta=tcfg.get("kl_max", 1.0))
+                       tcfg.get("coupling_penalty", 1e-3), beta=tcfg.get("kl_max", 1.0),
+                       horizons=horizons, horizon_weight=horizon_weight)
         record = {"interaction_map": model.dynamics.interaction_map(), "epoch": epoch, "beta": beta, "temperature": temperature, "seconds": round(time.time() - start, 1),
                   "train": {k: v / n for k, v in sums.items()},
                   "train_subtype_sizes": (sizes / n).round(3).tolist(), "val": val}
@@ -141,9 +162,9 @@ def train(cfg: dict, run_dir, device=None, verbose=True) -> dict:
 
         # Early stopping only once the KL weight has reached kl_max (earlier objectives are not comparable).
         annealed = epoch >= tcfg["kl_anneal_epochs"]
-        improved = annealed and val["loss"] < best
+        improved = annealed and val["select"] < best   # = val loss when horizons == (1,)
         if improved:
-            best, best_epoch, waited = val["loss"], epoch, 0
+            best, best_epoch, waited = val["select"], epoch, 0
             torch.save({"model": model.state_dict(), "config": cfg, "epoch": epoch, "meta": meta},
                        run_dir / "best.pt")
         elif annealed:
@@ -154,7 +175,7 @@ def train(cfg: dict, run_dir, device=None, verbose=True) -> dict:
                   f"| val {val['loss']:.3f} | MAE {mae} | active={val['active_units']:.0f} "
                   f"div={val['subtype_divergence']:.3f} coup={record['train']['coupling_total']:.3f} "
                   f"sizes={record['train_subtype_sizes']}"
-                  f"{' *' if improved else ''} ({record['seconds']}s)")
+                  f"{' *' if improved else ''} ({record['seconds']}s)", flush=True)
         if waited >= tcfg["patience"]:
             break
 
