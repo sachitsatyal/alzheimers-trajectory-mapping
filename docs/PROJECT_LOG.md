@@ -4,7 +4,7 @@ Complete record of the project from environment setup to the current state.
 Purpose: (1) brief a new Claude conversation in this Project, (2) personal study reference,
 (3) source material for the paper's Data, Method and Results sections.
 
-**Version 3.8 — last updated: 23 November 2026.** (Version history: Section 19.)
+**Version 3.10 — last updated: 10 December 2026.** (Version history: Section 19.)
 **Status:** preprocessing done; model built and selected (J3); Aim 1 and Aim 2 results in hand; ablation study
 complete; two professor meetings held (9 and ~20 October); next work = making the ABC (function–behavior–cognition)
 relationships clear (Section 13); Aim 3 not started.
@@ -1400,6 +1400,43 @@ Chronological record of major decisions. Dates are approximate where marked (~).
 - Before submission (TODO in the draft): stronger baselines (GRU, linear mixed model, gradient boosting); lcmm subtype
   comparison and PPV; figures 2–4; test split once; venue, author list and TARCC approval.
 
+### D39 — Stronger baselines for the paper (10 Dec 2026)
+- Context: reviewers will ask whether simpler models do as well; ablations showed next-visit accuracy comes mostly
+  from past scores and masks, which any sequence model sees. Step 0 done first: all November code, README and log
+  pushed to GitHub (commits 7d59be6, 221c384); subtype figure made (`subtypes_J3_train.png` main, `_val` supplement).
+- Decision: three baselines on exactly the same forecasts as J3/MH (1–3 visits ahead, validation; test untouched):
+  (1) gradient boosting (scikit-learn HistGradientBoostingClassifier, one model per outcome × horizon, probability of
+  every score value; inputs: origin-visit inputs with missing = NaN, last value/age/slope of every outcome, time, gap,
+  static; early stopping on 15% of training patients); (2) linear mixed model per outcome (random intercept + slope
+  in years, fixed effects time, age at entry and their interaction; maximum likelihood written in NumPy/SciPy, no
+  statsmodels; posterior predictive given observations up to t, discretized); (3) GRU (2 layers, d = 128, same
+  inputs, anchor and beta-binomial output as our model, trained on horizons 1–3 with weights 1/0.5/0.5, early
+  stopping on validation loss). 3 seeds for GBM and GRU. Mixed model kept regardless of venue.
+- Consequences: `strong_baselines.py`, `gru_baseline.py`, `scripts/strong_baselines.py`, 7 tests (116 total);
+  outputs in `outputs/baselines/`. Results: D40.
+
+### D40 — Baseline results; pre-specified improvement attempt (paper_context on the multi-horizon model) (10 Dec 2026)
+- Evidence (validation, same forecasts for every method, mean over 3 seeds; CRPS J3 / MH / GBM / GRU / LMM / LOCF-prob):
+  next visit PSMS 0.498 / 0.503 / 0.504 / 0.519 / 0.732 / 0.639; IADL 0.850 / 0.854 / **0.829** / 0.939 / 1.270 / 1.286;
+  NPI-Q sev 1.245 / 1.269 / **1.238** / 1.271 / 1.347 / 1.408; count 0.771 / 0.788 / **0.758** / 0.783 / 0.818 / 0.850;
+  MMSE 1.145 / **1.140** / 1.169 / 1.265 / 1.319 / 1.414. Three visits ahead: PSMS 0.790 / 0.762 / **0.696** / 0.759;
+  IADL 1.345 / 1.189 / **1.141** / 1.287; NPI-Q sev 1.491 / 1.420 / 1.370 / **1.331**; count 0.932 / 0.897 / 0.862 /
+  **0.849**; MMSE 1.493 / **1.338** / 1.491 / 1.467. Coverage 0.89–0.97 for all. Full table:
+  `outputs/baselines/comparison_val.csv`.
+- Reading: our models tie the strong baselines at the next visit and are clearly best only for MMSE at 2–3 visits
+  (≈ 9% below the best baseline); gradient boosting is best for function, the GRU for behavior at 2–3 visits; the
+  mixed model is weakest (normal distribution on floor-heavy scores). The paper can no longer claim the most accurate
+  forecasts.
+- Decision: one improvement attempt identified before these results (D11 ablation: decoders that also read ABC history,
+  `model.decoder_exclude_categories=[]`, improved IADL −4.2%, MMSE −1.8% in J3), applied to the multi-horizon model:
+  runs MHPC_s1–s3 = MH + paper_context. **Rule, fixed before running:** MHPC replaces MH if (a) IADL CRPS at h = 2 or
+  h = 3 improves by more than 2 × the larger seed sd of MH and MHPC, and no outcome at any horizon is worse by more than
+  2 × that sd; and (b) the latent state is still used: shuffling each domain block (`diagnose.py`) raises its own
+  outcomes' CRPS by ≥ 5% on average over seeds. If MHPC also stays within 2% of J3 at h = 1 on every outcome (D34 rule),
+  it replaces J3 too (one model for the paper). If adopted, downstream analyses (horizons, scramble per horizon, six-link
+  table model column, subtype consensus, figures) are rerun on MHPC. If not, the paper reports competitive accuracy and
+  is framed around subtypes, the ABC map and multi-year cognition (option 1).
+
 ---
 
 ## 17. Glossary (plain language)
@@ -1479,3 +1516,5 @@ Chronological record of major decisions. Dates are approximate where marked (~).
 | 3.6 | 13 Nov 2026 | All-six-links table pre-specified and implemented (13.4, D36) |
 | 3.7 | 13 Nov 2026 | All-six-links results; final ABC map; relationship analysis closed (D37) |
 | 3.8 | 23 Nov 2026 | Paper plan: Aims 1–2 paper drafted (all sections filled), Aim 3 deferred (D38) |
+| 3.9 | 10 Dec 2026 | Code pushed; subtype figures; stronger baselines implemented (D39), results pending |
+| 3.10 | 10 Dec 2026 | Baseline results (GBM/GRU tie or beat our models except multi-year MMSE); pre-specified paper_context attempt (D40) |
