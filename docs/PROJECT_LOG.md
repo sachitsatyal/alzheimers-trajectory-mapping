@@ -4,7 +4,7 @@ Complete record of the project from environment setup to the current state.
 Purpose: (1) brief a new Claude conversation in this Project, (2) personal study reference,
 (3) source material for the paper's Data, Method and Results sections.
 
-**Version 3.10 — last updated: 10 December 2026.** (Version history: Section 19.)
+**Version 3.12 — last updated: 10 December 2026.** (Version history: Section 19.)
 **Status:** preprocessing done; model built and selected (J3); Aim 1 and Aim 2 results in hand; ablation study
 complete; two professor meetings held (9 and ~20 October); next work = making the ABC (function–behavior–cognition)
 relationships clear (Section 13); Aim 3 not started.
@@ -1437,6 +1437,38 @@ Chronological record of major decisions. Dates are approximate where marked (~).
   table model column, subtype consensus, figures) are rerun on MHPC. If not, the paper reports competitive accuracy and
   is framed around subtypes, the ABC map and multi-year cognition (option 1).
 
+### D41 — paper_context not adopted (rule not met); paper framed as competitive accuracy (10 Dec 2026)
+- Evidence (MHPC_s1–s3 vs MH_s1–s3, validation CRPS mean (sd)): MHPC is better or equal on every outcome and horizon,
+  e.g. IADL h2 1.002 (0.026) vs 1.046 (0.028), h3 1.139 (0.055) vs 1.189 (0.042); PSMS h3 0.690 vs 0.762; NPI-Q sev h3
+  1.394 vs 1.420; MMSE h3 1.328 vs 1.338. Rule (a): IADL gain 0.044 at h2 and 0.050 at h3 is below 2 × the larger sd
+  (0.056 and 0.110) → **not met**. Rule (b): own-block shuffle increase, mean over seeds: A (PSMS/IADL) ≈ 3%,
+  B (NPI-Q) ≈ 2%, C (MMSE) ≈ 0.4%; seed 2 ≈ 0 for every block (MH: A 15–47%, B 11–36%, C 15–19%) → **not met**:
+  with direct access to past scores the decoders bypass the latent state, as feared in D11.
+- Decision: keep J3 (one step) and MH (multi-year). MHPC reported as an ablation: small, non-significant accuracy gains
+  at the cost of an unused latent state (no meaningful dynamics, subtypes or model-based ABC map). Paper framing
+  (option 1): accuracy **competitive with strong baselines** (J3 within 3% of the best baseline CRPS on every outcome
+  at the next visit; MH best for MMSE at 2–3 visits, 9% below the best baseline at 3 visits; GBM best for function,
+  GRU for behavior at 2–3 visits); contributions = one probabilistic model that also gives early subtype assignment,
+  multi-year forecasts and the ABC map.
+
+### D42 — Step 2: subtype benchmark (10 Dec 2026)
+- Context: Aim 1 needs (a) precision of early identification, (b) what at enrollment predicts membership, and
+  (c) a comparison with the standard statistical method for trajectory subgroups.
+- Decision (all on J3_s1–s3 consensus subtypes; test split untouched):
+  (a) early identification after 1–4 visits (validation patients with ≥ 5 visits): accuracy, recall and precision
+  (PPV) per subtype, confusion matrices;
+  (b) logistic regressions on enrollment characteristics (age, sex, APOE ε4, diagnosis, baseline PSMS, IADL, NPI-Q
+  severity, MMSE; continuous per SD): steady decliner vs stable, behavior-escalating vs stable, behavior-escalating vs
+  steady decliner; odds ratios with 95% CI in training patients; "replicated" = p < 0.05 with the same sign in
+  validation. Descriptive (the membership network reads visit 1 by design).
+  (c) latent class mixed model (as R lcmm::hlme with mixture; written in NumPy): J classes with class-specific
+  quadratic trajectories in years since entry for PSMS, IADL, NPI-Q severity and MMSE, random intercept per patient
+  and outcome, shared variances, EM with 10 random starts, fitted on training patients; J = 2–4 compared by BIC; J = 3
+  compared with our subtypes (ARI, cross-tabulation, progression per class, early identification).
+- Expectations: our behavior-escalating PPV lower than recall at 1 visit (small group), rising with visits; LCMM
+  classes mainly ordered by severity (stable / decliner / fast decliner), partial agreement with ours (ARI 0.2–0.5).
+- Consequences: `subtype_benchmark.py`, `scripts/subtype_benchmark.py`, 4 tests (120 total).
+
 ---
 
 ## 17. Glossary (plain language)
@@ -1518,3 +1550,5 @@ Chronological record of major decisions. Dates are approximate where marked (~).
 | 3.8 | 23 Nov 2026 | Paper plan: Aims 1–2 paper drafted (all sections filled), Aim 3 deferred (D38) |
 | 3.9 | 10 Dec 2026 | Code pushed; subtype figures; stronger baselines implemented (D39), results pending |
 | 3.10 | 10 Dec 2026 | Baseline results (GBM/GRU tie or beat our models except multi-year MMSE); pre-specified paper_context attempt (D40) |
+| 3.11 | 10 Dec 2026 | MHPC fails the rule (gain within seed noise; latent state bypassed); competitive-accuracy framing (D41) |
+| 3.12 | 10 Dec 2026 | Step 2 subtype benchmark implemented (D42); results pending |
