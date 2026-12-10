@@ -4,7 +4,7 @@ Complete record of the project from environment setup to the current state.
 Purpose: (1) brief a new Claude conversation in this Project, (2) personal study reference,
 (3) source material for the paper's Data, Method and Results sections.
 
-**Version 3.16 — last updated: 10 December 2026.** (Version history: Section 19.)
+**Version 3.18 — last updated: 10 December 2026.** (Version history: Section 19.)
 **Status:** preprocessing done; model built and selected (J3); Aim 1 and Aim 2 results in hand; ablation study
 complete; two professor meetings held (9 and ~20 October); next work = making the ABC (function–behavior–cognition)
 relationships clear (Section 13); Aim 3 not started.
@@ -1540,6 +1540,35 @@ Chronological record of major decisions. Dates are approximate where marked (~).
   one-way direction only; any other failure is reported and the affected verdicts qualified.
 - Consequences: `scripts/all_links.py --tag`, `scripts/synthetic_links_check.py`.
 
+### D47 — Step 3b results: regression 12/12, full rule 10/12; revised reading of the ABC map (10 Dec 2026)
+- Evidence (`outputs/synthetic_links_check.csv`): the regression criterion (stats rule) is correct in 12 of 12 cases —
+  it detects planted C→A and the weak planted C→B and no absent link in either dataset (in particular no C→B in the
+  null data). The model test alone: 9 of 12. The full D36 rule: 10 of 12 → **NOT PASSED**; both errors are model-only
+  "Supported" verdicts (links data B→C; null data A→B; < 2% effects).
+- Decision (revision informed by D45–D46, stated as such in the paper): a link is claimed only when the regression
+  criterion holds; the model test is supporting evidence read against the synthetic null background. Under this
+  reading the synthetic verdicts are 12/12. Real map: cognition → function Robust (regression + model, 15–19% vs null
+  3–6%); cognition → behavior Robust (regression replicated at 2 visits; model 3.8–4.7% = size of the planted weak
+  link); **function → cognition (model only, 0.5–1.0%) no longer interpreted as a link**; others Weak/None.
+  Cognition → behavior keeps "predicts" (regression validated on the null data).
+- Paper updated: methods paragraph on the semi-synthetic calibration, Results paragraph and Table "calibration on
+  semi-synthetic data", footnote on function → cognition in the six-link table, ABC figure without the dashed arrow,
+  Discussion sentence, contribution 4, limitation (ix). Step 3 complete.
+- Note: the all_links console tables did not print when piped through Tee-Object (Windows console encoding of the
+  "†"/"→" characters); results were written to CSV before printing. Later scripts set PYTHONIOENCODING=utf-8.
+
+### D48 — Step 4: subgroup accuracy, pre-specified (10 Dec 2026)
+- Question: is forecast quality similar across sex, Hispanic ethnicity (a strength of TARCC), race (White / Black /
+  other; codebook codes), education at entry (≤ 12, 13–15, ≥ 16 years), age at entry (< 70, 70–79, ≥ 80), APOE ε4
+  carrier status and baseline diagnosis? Many groups are compared, so flags are descriptive, not tests.
+- Procedure (`subgroups.py`, `scripts/subgroups.py`; validation patients): next visit with J3_s1–s3 and three visits
+  ahead with MH_s1–s3; per-forecast CRPS averaged over seeds; per subgroup and outcome: CRPS, reduction vs
+  probabilistic LOCF with 95% bootstrap interval over patients (1,000 resamples), 90% coverage; groups with < 20
+  patients not reported.
+- Flag, fixed before running: a subgroup × outcome cell is flagged when its CRPS reduction is below half the overall
+  reduction for that outcome, or its 90% coverage is outside 0.85–0.97. Flags are reported, not acted on.
+- Consequences: 2 tests (124 total).
+
 ---
 
 ## 17. Glossary (plain language)
@@ -1627,3 +1656,5 @@ Chronological record of major decisions. Dates are approximate where marked (~).
 | 3.14 | 10 Dec 2026 | Step 3 synthetic test of the scramble method pre-specified and implemented (D44) |
 | 3.15 | 10 Dec 2026 | Synthetic test not passed: strong link recovered, weak link missed, null artefact 3–6% for C→A (D45) |
 | 3.16 | 10 Dec 2026 | Step 3b: full six-link rule on synthetic data pre-specified (D46) |
+| 3.17 | 10 Dec 2026 | Regression 12/12 on synthetic data; links require regression; function → cognition dropped (D47) |
+| 3.18 | 10 Dec 2026 | Step 4 subgroup accuracy pre-specified (D48) |
